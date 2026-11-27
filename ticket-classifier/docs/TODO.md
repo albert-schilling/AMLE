@@ -1,31 +1,100 @@
 # TODO
 
-Open points for the LangGraph workflow. Finished items move to the bottom.
+Open points for the ticket classifier, checked against the code on 2026-11-27. This
+file replaces `docs/exercises/todo_w8d5.md` and the TODO lines in `NOTES.md`. Done
+items move to the bottom.
+
+## Next
+
+- **Reset saved runs.** The state changed (`Retrieval` replaced the four search keys,
+  then `search` became `retrieval`). Run `make reset` before the next `make run`.
+- **Branch and pull request** for the W9D2 and W9D3 work (`plan_w9d3.md` step 14).
+
+## Reply quality (Phase E of `plan_w9d2.md`)
+
+- **Sentence blocks.** One text block per sentence in each `search_result`, so
+  `cited_text` quotes the sentence, not the whole passage.
+- **Stricter reply prompt:** no timeframes, callbacks or escalation promises unless a
+  passage states them; cite every policy the reply uses.
+- **Duplicate quotes** in `build_reply`: drop them, if sentence blocks don't already.
+- **Chunks end at sentence boundaries** (W09 D1 chunker), then re-index and re-run
+  `kb-eval`.
+- **Read the drafts again** after one more `make run`.
+
+## Retrieval
+
+- **Score-only critique lets unrelated passages pass.** T-3002 (gift cards) found
+  account and billing passages at 0.67 and never reworded. Options: a higher
+  `KNOWLEDGE_MIN_SCORE`, or a model critique. W9D4's router helps only partly.
+- **Does the model query beat the raw ticket text?** `kb-eval` could compare both on
+  the labelled questions.
+- **Cheaper `QUERY_MODEL`?** Measure cost and query quality on a real run.
 
 ## Features
 
 - **Team assignment** is missing (user story 1 asks for team and urgency).
-- **Draft reply** for the customer (user story 2) is not implemented.
 - **Review over the CLI only.** `resume` is fine for one person; real use needs a queue
   or UI that lists paused tickets with their `EscalationRequest`.
 - **One question per pause.** A second `interrupt()` in `human_review` would need the
   resume code to answer several questions in order.
 
+- **Memory retention** (after W9D5): customer memories are ticket text, kept forever.
+  Needs a retention rule and a way to delete one customer's memories on request.
+
 ## Quality
 
-- **No evals for the graph.** Unit tests mock the model; nothing measures how well
-  real triage classifies (e.g. a labelled ticket set, pass rates per model).
-- **Prompt:** no examples of the expected output; no test against real prompt
-  injection attempts (the ticket text is only tagged and marked untrusted).
+- **No evals for triage.** Unit tests mock the model; nothing measures how well real
+  triage classifies (a labelled ticket set, pass rates per model). `kb-eval` covers
+  retrieval only.
+- **Prompt:** no examples of the expected output; no test with real prompt-injection
+  attempts (`test_prompts.py` only checks that the ticket is tagged).
 - **No maximum ticket length.** A very long ticket costs tokens or hits `max_tokens`.
-- **Token usage is not tracked.** `output.usage` could go into the trace.
+
+## Observability (from the W8D5 review)
+
+Correct metrics:
+
+- **Rejected resumes count as "Resumed".** `commands.resume` opens the ticket span
+  before `resume_ticket` raises `NotPausedError`. Check first, or exclude these spans.
+- **Ticket error rate** comes from span metrics; compute it from `tickets_runs_total`,
+  so reruns of finished tickets do not dilute it.
+- **An exception leaving `ticket_span`** gets no `ticket.status=failed`. Set it there;
+  keep `record_failure` for caught errors.
+- **Custom `OTEL_SERVICE_NAME`** breaks the dashboards: they hardcode
+  `ticket-classifier`.
+- **TraceVerde's unused `gen_ai.server.*` gauges** are not dropped in the collector
+  yet; check that they are still sent, then filter them.
+
+Tests:
+
+- `test_debug_lines_are_not_exported` sets the logger to DEBUG and never restores it.
+- Client test: the real HTTP request has no `traceparent` header.
+- Rejected resume; unexpected exception in a ticket span.
+- Safe log lines for pause, resume, human answer and customer not found: the reviewer
+  note and the customer id do not reach Loki.
+
+Refactor:
+
+- Split `telemetry.py` into setup, logs and spans.
+- Move OTel out of `cli.py`, e.g. into a `command_span()` helper.
+- Split `commands.py` into a package: `tickets.py` (run, resume) and `knowledge.py`
+  (kb-index, kb-eval).
+- One naming style for attributes: `ticket_id`, `run_mode` vs `ticket.status`,
+  `ticket.reused`. Update collector, dashboards and README with it.
+- Rename `trace.py` (e.g. `event_log.py`): it is not an OTel trace.
+- Upper bounds for `anthropic`, `genai-otel-instrument`,
+  `opentelemetry-instrumentation-logging`, `pydantic`, `pydantic-settings`.
 
 ## Stand-ins
 
 - **Customers from a JSON file** (`fixtures/customers.json`): replace the body of
   `get_customer` with a database or API call.
 - **One SQLite file for saved runs**: fine for one process; parallel runs need a
-  server-backed checkpointer (e.g. Postgres).
+  server-backed checkpointer (e.g. Postgres, which the knowledge base already runs).
+
+## Ideas
+
+- Visualise imports, dependencies and the folder structure.
 
 ## Done
 
@@ -33,3 +102,8 @@ Open points for the LangGraph workflow. Finished items move to the bottom.
 - Pause for a human with `interrupt()`, resume from a second process.
 - A finished ticket is not run again; a crashed run continues where it stopped.
 - No classification (refusal, `max_tokens`) fails the ticket instead of the batch.
+- Draft reply with citations (W9D2, user story 2).
+- Token usage and cost: the instrumentation exports `gen_ai.usage.*`; the collector
+  turns it into metrics and the dashboard has a cost panel.
+- Retrieval loop with a bound (W9D3) and the review in `review_rag.md`, all items done.
+- W8D5 batch 1 (privacy and crashes) and the safe log check.
