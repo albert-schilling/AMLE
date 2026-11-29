@@ -6,7 +6,7 @@ from anthropic.types import (
     TextBlockParam,
 )
 
-from .models import Customer, KnowledgePassage, Retrieval, Ticket, TicketClassification
+from ..models import Customer, KnowledgePassage, Retrieval, Ticket, TicketClassification
 
 # One block per rule; keep the untrusted-input rule last.
 ROLE = "You are a support ticket triage assistant."

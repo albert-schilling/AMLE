@@ -5,10 +5,10 @@ import pytest
 from helpers import HIGH, LOW, REFUND_PASSAGE, REPLY, reply_message
 from langgraph.checkpoint.memory import InMemorySaver
 
-from ticket_classifier.checkpoint import thread_config
-from ticket_classifier.graph import build_workflow
 from ticket_classifier.models import EscalatedTicket, ResolvedTicket, initial_state
-from ticket_classifier.runner import (
+from ticket_classifier.workflow.checkpoint import thread_config
+from ticket_classifier.workflow.graph import build_workflow
+from ticket_classifier.workflow.runner import (
     NotPausedError,
     resume_ticket,
     run_all,

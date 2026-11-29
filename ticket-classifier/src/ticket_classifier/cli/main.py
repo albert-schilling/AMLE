@@ -1,11 +1,12 @@
+"""The command line: parse the arguments, set up logging, run one subcommand."""
+
 import psycopg
 from opentelemetry import trace
 from pydantic import ValidationError
 
-from . import commands
-from .args import KbEvalArgs, KbIndexArgs, ResumeArgs, RunArgs, parse_args
-from .config import Settings, get_settings
-from .knowledge import (
+from ..config import Settings, get_settings
+from ..data import load_tickets
+from ..knowledge import (
     EmbeddingModelMissingError,
     KnowledgeDatabaseNotConfiguredError,
     KnowledgeIndexMissingError,
@@ -13,10 +14,10 @@ from .knowledge import (
     results_table,
     thresholds_table,
 )
-from .logging_config import configure_logging
-from .runner import NotPausedError
-from .storage import load_tickets
-from .telemetry import configure_telemetry, get_loggers
+from ..observability import configure_logging, configure_telemetry, get_loggers
+from ..workflow.runner import NotPausedError
+from . import kb, tickets
+from .args import KbEvalArgs, KbIndexArgs, ResumeArgs, RunArgs, parse_args
 
 logger, safe_log = get_loggers(__name__)
 # A no-op tracer while telemetry is off; becomes real once a provider is set.
@@ -55,18 +56,18 @@ def handle_run(args: RunArgs, settings: Settings) -> int:
     """
     tickets_path = args.tickets or settings.tickets_path
     try:
-        tickets = load_tickets(tickets_path)
+        loaded = load_tickets(tickets_path)
     except (OSError, ValidationError) as error:
         # A validation error can quote the ticket text.
         safe_log.error("Cannot load tickets: %s", type(error).__name__)
         logger.error("Tickets file %s: %s", tickets_path, error)
         return 2
-    safe_log.info("Loaded %d tickets", len(tickets))
+    safe_log.info("Loaded %d tickets", len(loaded))
     logger.info("Tickets file: %s", tickets_path)
 
     try:
-        batch = commands.run(tickets, settings)
-    except commands.MissingApiKeyError as error:
+        batch = tickets.run(loaded, settings)
+    except tickets.MissingApiKeyError as error:
         safe_log.error("%s", error)
         return 2
     except (
@@ -86,7 +87,7 @@ def handle_run(args: RunArgs, settings: Settings) -> int:
 def handle_resume(args: ResumeArgs, settings: Settings) -> int:
     """Answer one paused ticket; 2 if it has no paused run."""
     try:
-        commands.resume(args.ticket_id, args.answer, settings)
+        tickets.resume(args.ticket_id, args.answer, settings)
     except NotPausedError as error:
         safe_log.error("%s", error)
         return 2
@@ -96,7 +97,7 @@ def handle_resume(args: ResumeArgs, settings: Settings) -> int:
 def handle_kb_index(settings: Settings) -> int:
     """Index the knowledge base; 2 if the documents or the database are missing."""
     try:
-        commands.index_knowledge(settings)
+        kb.index_knowledge(settings)
     except (NoDocumentsError, KnowledgeDatabaseNotConfiguredError) as error:
         safe_log.error("Cannot index the knowledge base: %s", type(error).__name__)
         logger.error("%s", error)
@@ -110,7 +111,7 @@ def handle_kb_eval(args: KbEvalArgs, settings: Settings) -> int:
     """Compare chunk settings and thresholds, print the tables; 2 if an input is
     missing."""
     try:
-        evaluation = commands.evaluate_knowledge(
+        evaluation = kb.evaluate_knowledge(
             settings, args.chunk_settings, args.thresholds
         )
     except (

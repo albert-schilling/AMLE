@@ -4,7 +4,7 @@ from pathlib import Path
 
 from pydantic import TypeAdapter
 
-from .models import ClassifiedTicket, Ticket
+from ..models import ClassifiedTicket, Ticket
 
 TICKETS_ADAPTER = TypeAdapter(list[Ticket])
 RESULTS_ADAPTER = TypeAdapter(list[ClassifiedTicket])

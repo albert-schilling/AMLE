@@ -9,10 +9,9 @@ from .human_review import node_human_review
 from .mark_handled import node_mark_handled
 from .retrieve_knowledge import node_retrieve_knowledge
 from .routing import route_after_critique, route_by_priority, route_by_strategy
-from .triage import TriageError, node_triage
+from .triage import node_triage
 
 __all__ = [
-    "TriageError",
     "node_choose_strategy",
     "node_critique_retrieval",
     "node_draft_reply",

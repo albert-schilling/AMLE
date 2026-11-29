@@ -5,14 +5,14 @@ from helpers import REFUND_PASSAGE, retrieval_result, runtime
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.runtime import Runtime
 
-from ticket_classifier.checkpoint import thread_config
-from ticket_classifier.context import MissingContextError
-from ticket_classifier.graph import build_workflow
 from ticket_classifier.models import Retrieval, RetrievalStepError
 from ticket_classifier.nodes.retrieve_knowledge import (
     node_retrieve_knowledge,
 )
-from ticket_classifier.runner import run_ticket
+from ticket_classifier.workflow.checkpoint import thread_config
+from ticket_classifier.workflow.context import MissingContextError
+from ticket_classifier.workflow.graph import build_workflow
+from ticket_classifier.workflow.runner import run_ticket
 
 REFUND_RETRIEVAL = Retrieval(queries=("so angry", "refund"))
 

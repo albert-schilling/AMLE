@@ -2,11 +2,11 @@
 
 from pydantic import ValidationError
 
+from ..config import get_settings
+from ..models import Retrieval, SearchQuery, Ticket
+from ..observability import get_loggers
 from .client import get_client
-from .config import get_settings
-from .models import Retrieval, SearchQuery, Ticket
 from .prompts import QUERY_SYSTEM_PROMPT, REWORD_SYSTEM_PROMPT, query_prompt
-from .telemetry import get_loggers
 
 logger, safe_log = get_loggers(__name__)
 

@@ -9,10 +9,10 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from ticket_classifier import customers
 from ticket_classifier.config import get_settings
-from ticket_classifier.context import WorkflowContext
+from ticket_classifier.data import customers
 from ticket_classifier.models import Ticket
+from ticket_classifier.workflow.context import WorkflowContext
 
 CUSTOMERS = {
     "1001": {
@@ -80,7 +80,7 @@ def write_tickets(tmp_path):
 def knowledge(mocker):
     """A fake knowledge base, also used by the commands instead of PostgreSQL."""
     fake = FakeKnowledge()
-    opened = mocker.patch("ticket_classifier.commands.open_knowledge_base")
+    opened = mocker.patch("ticket_classifier.cli.tickets.open_knowledge_base")
     opened.return_value.__enter__.return_value = fake
     return fake
 
@@ -88,7 +88,7 @@ def knowledge(mocker):
 @pytest.fixture
 def query_writer(mocker):
     """The search query is the ticket text, also in the commands: no model call."""
-    mocker.patch("ticket_classifier.commands.write_query", echo_query)
+    mocker.patch("ticket_classifier.cli.tickets.write_query", echo_query)
     return echo_query
 
 
@@ -96,7 +96,7 @@ def query_writer(mocker):
 def private_query_writer(mocker):
     """Queries that must never be exported: "private query 0", "private query 1", ..."""
     mocker.patch(
-        "ticket_classifier.commands.write_query",
+        "ticket_classifier.cli.tickets.write_query",
         lambda ticket, retrieval: f"private query {retrieval.attempts}",
     )
 
@@ -105,7 +105,7 @@ def private_query_writer(mocker):
 def strategy_chooser(mocker):
     """Every ticket searches iteratively, also in the commands: no model call."""
     chooser = always("iterative")
-    mocker.patch("ticket_classifier.commands.choose_strategy", chooser)
+    mocker.patch("ticket_classifier.cli.tickets.choose_strategy", chooser)
     return chooser
 
 
@@ -122,7 +122,7 @@ def reply_api(mocker):
 
     Set ``reply_api.return_value`` for another answer.
     """
-    client = mocker.patch("ticket_classifier.nodes.draft_reply.get_client")
+    client = mocker.patch("ticket_classifier.llm.replies.get_client")
     create = client.return_value.messages.create
     create.return_value = reply_message()
     return create
@@ -139,7 +139,7 @@ def model(mocker, customers_file, knowledge, query_writer, strategy_chooser, rep
     An outcome is a classification, None (no parsed output) or an exception.
     """
     outcomes = {}
-    client = mocker.patch("ticket_classifier.nodes.triage.get_client").return_value
+    client = mocker.patch("ticket_classifier.llm.triage.get_client").return_value
 
     def parse(**kwargs):
         text = kwargs["messages"][0]["content"].split("<ticket>\n")[1].split("\n")[0]

@@ -80,13 +80,9 @@ Tests:
 
 Refactor:
 
-- Split `telemetry.py` into setup, logs and spans.
-- Move OTel out of `cli.py`, e.g. into a `command_span()` helper.
-- Split `commands.py` into a package: `tickets.py` (run, resume) and `knowledge.py`
-  (kb-index, kb-eval).
+- Move OTel out of `cli/main.py`, e.g. into a `command_span()` helper.
 - One naming style for attributes: `ticket_id`, `run_mode` vs `ticket.status`,
   `ticket.reused`. Update collector, dashboards and README with it.
-- Rename `trace.py` (e.g. `event_log.py`): it is not an OTel trace.
 - Upper bounds for `anthropic`, `genai-otel-instrument`,
   `opentelemetry-instrumentation-logging`, `pydantic`, `pydantic-settings`.
 
@@ -112,3 +108,7 @@ Refactor:
   turns it into metrics and the dashboard has a cost panel.
 - Retrieval loop with a bound (W9D3) and the review in `review_rag.md`, all items done.
 - W8D5 batch 1 (privacy and crashes) and the safe log check.
+- Packages by role: `cli/`, `workflow/`, `llm/`, `observability/`, `data/`.
+  `telemetry.py` split into `setup`, `logs`, `spans`; `commands.py` into
+  `cli/tickets.py` and `cli/kb.py`; `trace.py` is `observability/event_log.py`,
+  `TRACE_FILE` is `EVENT_LOG_FILE`. Every model call is in `llm/`.

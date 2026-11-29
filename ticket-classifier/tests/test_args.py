@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from ticket_classifier.args import (
+from ticket_classifier.cli.args import (
     KbEvalArgs,
     KbIndexArgs,
     ResumeArgs,

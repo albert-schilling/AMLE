@@ -5,8 +5,8 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from .config import get_settings
-from .models import Customer
+from ..config import get_settings
+from ..models import Customer
 
 
 @cache

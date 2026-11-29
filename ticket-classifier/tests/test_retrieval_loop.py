@@ -16,17 +16,17 @@ from helpers import (
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.runtime import Runtime
 
-from ticket_classifier.checkpoint import thread_config
 from ticket_classifier.config import get_settings
-from ticket_classifier.context import MissingContextError
-from ticket_classifier.graph import build_workflow
 from ticket_classifier.models import Retrieval, RetrievalStepError
 from ticket_classifier.nodes import (
     node_critique_retrieval,
     node_formulate_query,
     route_after_critique,
 )
-from ticket_classifier.runner import run_ticket
+from ticket_classifier.workflow.checkpoint import thread_config
+from ticket_classifier.workflow.context import MissingContextError
+from ticket_classifier.workflow.graph import build_workflow
+from ticket_classifier.workflow.runner import run_ticket
 
 
 def test_first_query_starts_the_search(knowledge, make_ticket):

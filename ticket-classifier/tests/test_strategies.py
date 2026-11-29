@@ -4,15 +4,15 @@ import pytest
 from pydantic import ValidationError
 
 from ticket_classifier.config import get_settings
+from ticket_classifier.llm.prompts import STRATEGY_SYSTEM_PROMPT
+from ticket_classifier.llm.strategies import choose_strategy
 from ticket_classifier.models import StrategyChoice
-from ticket_classifier.prompts import STRATEGY_SYSTEM_PROMPT
-from ticket_classifier.strategies import choose_strategy
 
 
 @pytest.fixture
 def parse(mocker):
     """The mocked ``messages.parse``; answers ``retrieve``."""
-    client = mocker.patch("ticket_classifier.strategies.get_client").return_value
+    client = mocker.patch("ticket_classifier.llm.strategies.get_client").return_value
     client.messages.parse.return_value = mocker.Mock(
         parsed_output=StrategyChoice(strategy="retrieve"), stop_reason="end_turn"
     )

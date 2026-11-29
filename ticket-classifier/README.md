@@ -35,9 +35,9 @@ Diagrams of the workflow, the search and a ticket's run: [docs/workflow.md](docs
 - `human_review` pauses the run until a person answers (see below).
 - Each ticket is its own thread; runs are saved in SQLite and survive a crash or exit.
 - Every workflow event (node update, pause, finish) is appended as one JSON line to
-  `TRACE_FILE` (default `output/trace.jsonl`), with `ticket_id`, `node`, `event` and
-  `data`. This file holds ticket, customer and reviewer text; it stays local and is
-  not sent to the monitoring stack. The graph is saved as mermaid to `GRAPH_PATH`.
+  `EVENT_LOG_FILE` (default `output/events.jsonl`), with `ticket_id`, `node`,
+  `event` and `data`. This file holds ticket, customer and reviewer text; it stays
+  local and is not sent to the monitoring stack. The graph is saved as mermaid to `GRAPH_PATH`.
 
 ## Setup
 
@@ -175,7 +175,7 @@ Environment variables or `.env`, see [.env.example](.env.example):
 `ANTHROPIC_API_KEY` (required for `run`), `MODEL`, `MAX_TOKENS`, `REPLY_MODEL`
 (default: `MODEL`), `REPLY_MAX_TOKENS`, `QUERY_MODEL` (default: `MODEL`), `QUERY_MAX_TOKENS`, `STRATEGY_MODEL` (default:
 `MODEL`), `STRATEGY_MAX_TOKENS`, `LOG_LEVEL`, `LOG_FILE`,
-`TRACE_FILE`, `TICKETS_PATH`, `CUSTOMERS_PATH`, `RESULTS_PATH`,
+`EVENT_LOG_FILE`, `TICKETS_PATH`, `CUSTOMERS_PATH`, `RESULTS_PATH`,
 `CHECKPOINT_PATH`, `GRAPH_PATH`.
 
 Knowledge base: `KNOWLEDGE_DATABASE_URL` (required for `run` and `kb-index`),
@@ -190,25 +190,17 @@ OpenTelemetry (off by default): `OTEL_ENABLED`, `OTEL_SERVICE_NAME`,
 
 ## Layout
 
-| Module | Role |
+Packages under `src/ticket_classifier/`, grouped by role:
+
+| Package | Role |
 | --- | --- |
-| `cli.py` | entry point: dispatch to a command, exit codes |
-| `args.py` | subcommands `run`, `resume`, `kb-index`, `kb-eval`, each parsed into a typed object |
-| `commands.py` | what the subcommands do: open knowledge base and checkpointer, build graph, run, save results, index, evaluate |
-| `checkpoint.py` | SQLite checkpointer that loads only known state types |
-| `runner.py` | run each ticket in its own thread (streamed), resume paused or crashed runs, collect failures |
-| `graph.py` | build the workflow, write the mermaid diagram |
-| `context.py` | runtime context of a run (knowledge base, query writer, strategy chooser), not saved in checkpoints |
-| `knowledge/` | `documents.py`, `chunking.py`, `embedder.py` (fastembed), `store.py` (PostgreSQL), `evaluation.py` (kb-eval) |
+| `cli/` | `main.py` (entry point, exit codes), `args.py` (one typed object per subcommand), `tickets.py` (`run`, `resume`), `kb.py` (`kb-index`, `kb-eval`) |
+| `workflow/` | `graph.py` (build the graph, write the mermaid diagram), `context.py` (runtime context: knowledge base, query writer, strategy chooser; not saved), `runner.py` (one thread per ticket, streamed; resume paused or crashed runs), `checkpoint.py` (SQLite checkpointer, run status) |
 | `nodes/` | one file per node, the routers, the node names and edge labels |
-| `prompts.py`, `client.py` | system prompts and user messages (strategy, query, triage, reply), Anthropic client |
-| `strategies.py` | the strategy call: how hard to search, fallback to `iterative` |
-| `queries.py` | the search query call: opening query or reword, fallback to the ticket text |
-| `replies.py` | build the `Reply` from the API answer: citation numbers, markers, source list |
-| `customers.py` | customer data access (swap for a DB later) |
-| `storage.py` | read tickets, write or merge results |
-| `trace.py`, `logging_config.py` | JSON lines trace, logger setup |
-| `telemetry.py` | OpenTelemetry: settings to the SDK, start TraceVerde, send our logs |
+| `llm/` | every model call. `client.py` (Anthropic client), `prompts.py` (system prompts and user messages), `triage.py` (category and priority, structured output), `strategies.py` (how hard to search, fallback `iterative`), `queries.py` (search query or reword, fallback ticket text), `replies.py` (the reply call; `Reply` with citations from the answer) |
+| `knowledge/` | `documents.py`, `chunking.py`, `embedder.py` (fastembed), `store.py` (PostgreSQL), `evaluation.py` (kb-eval) |
+| `observability/` | `logging_config.py` (console, `LOG_FILE`), `event_log.py` (`EVENT_LOG_FILE`, local only), `setup.py` (OTel settings, TraceVerde), `logs.py` (safe log lines to Loki), `spans.py` (ticket span and its attributes) |
+| `data/` | `storage.py` (read tickets, write or merge results), `customers.py` (customer records; swap for a DB later) |
 | `models/` | data only: `domain.py` (input), `state.py` (graph state), `results.py` (output rows), `knowledge.py` (chunks, passages, retrieval with its strategy, labelled questions), `reply.py` (draft reply, citations) |
 | `config.py` | settings |
 

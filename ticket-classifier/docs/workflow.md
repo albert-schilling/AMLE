@@ -113,7 +113,7 @@ counts, scores and citations leave the process.
 flowchart LR
     app[ticket-classifier]
     app -- "all log lines, with text" --> console[console / LOG_FILE]
-    app -- "every event, with text" --> trace[TRACE_FILE, local only]
+    app -- "every event, with text" --> event_log[EVENT_LOG_FILE, local only]
     app -- "results" --> results[RESULTS_PATH]
     app -- "safe_log lines: ids, counts, labels" --> collector[OTel collector]
     app -- "spans: ids, labels, scores, citations" --> collector

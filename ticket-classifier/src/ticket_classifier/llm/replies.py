@@ -1,10 +1,20 @@
-"""Turn the model's answer into a ``Reply``: text with numbered citations."""
+"""The reply call, and its answer turned into a ``Reply`` with numbered citations."""
 
 from collections.abc import Sequence
 
 from anthropic.types import Message
 
-from .models import Citation, KnowledgePassage, Reply
+from ..config import get_settings
+from ..models import (
+    Citation,
+    Customer,
+    KnowledgePassage,
+    Reply,
+    Ticket,
+    TicketClassification,
+)
+from .client import get_client
+from .prompts import REPLY_SYSTEM_PROMPT, reply_content
 
 # A refusal or a cut-off answer is no reply to send.
 FAILED_STOPS = ("refusal", "max_tokens", "model_context_window_exceeded")
@@ -12,6 +22,32 @@ FAILED_STOPS = ("refusal", "max_tokens", "model_context_window_exceeded")
 
 class ReplyError(RuntimeError):
     """The model gave no usable reply, e.g. a refusal or hitting max_tokens."""
+
+
+def draft_reply(
+    ticket: Ticket,
+    customer: Customer | None,
+    classification: TicketClassification,
+    passages: Sequence[KnowledgePassage],
+) -> Reply:
+    """Draft a reply from the passages, with citations from the API.
+
+    A separate call from triage: citations do not work with structured outputs.
+    Raises ``ReplyError`` if the model gives no usable reply.
+    """
+    settings = get_settings()
+    message = get_client().messages.create(
+        model=settings.reply_model or settings.model,
+        max_tokens=settings.reply_max_tokens,
+        system=REPLY_SYSTEM_PROMPT,
+        messages=[
+            {
+                "role": "user",
+                "content": reply_content(ticket, customer, classification, passages),
+            }
+        ],
+    )
+    return build_reply(message, passages)
 
 
 def build_reply(message: Message, passages: Sequence[KnowledgePassage]) -> Reply:

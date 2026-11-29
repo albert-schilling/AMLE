@@ -5,15 +5,15 @@ from helpers import WEAK_PASSAGE, retrieved
 from pydantic import ValidationError
 
 from ticket_classifier.config import get_settings
+from ticket_classifier.llm.prompts import QUERY_SYSTEM_PROMPT, REWORD_SYSTEM_PROMPT
+from ticket_classifier.llm.queries import write_query
 from ticket_classifier.models import Retrieval, SearchQuery
-from ticket_classifier.prompts import QUERY_SYSTEM_PROMPT, REWORD_SYSTEM_PROMPT
-from ticket_classifier.queries import write_query
 
 
 @pytest.fixture
 def parse(mocker):
     """The mocked ``messages.parse``; answers the query "refund double charge"."""
-    client = mocker.patch("ticket_classifier.queries.get_client").return_value
+    client = mocker.patch("ticket_classifier.llm.queries.get_client").return_value
     client.messages.parse.return_value = mocker.Mock(
         parsed_output=SearchQuery(query=" refund double charge "),
         stop_reason="end_turn",

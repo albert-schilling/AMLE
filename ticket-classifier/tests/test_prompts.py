@@ -1,7 +1,7 @@
 from helpers import HIGH, REFUND_PASSAGE
 
+from ticket_classifier.llm.prompts import create_prompt, reply_content
 from ticket_classifier.models import Customer, KnowledgePassage
-from ticket_classifier.prompts import create_prompt, reply_content
 
 ALICE = Customer(
     id="1001",

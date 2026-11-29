@@ -4,7 +4,7 @@ import argparse
 from dataclasses import dataclass
 from pathlib import Path
 
-from .models import HumanAnswer
+from ..models import HumanAnswer
 
 
 @dataclass(frozen=True)

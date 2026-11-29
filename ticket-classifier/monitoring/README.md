@@ -252,12 +252,12 @@ flowchart LR
   (model calls):
 
   ```text
-  ticket-classifier run | resume        cli.py
-  └─ ticket.run | ticket.resume         telemetry.ticket_span, one per ticket
+  ticket-classifier run | resume        cli/main.py
+  └─ ticket.run | ticket.resume         spans.ticket_span, one per ticket
      └─ langgraph.graph.stream          TraceVerde, session.id = ticket id
         ├─ langgraph.node.<node>        TraceVerde, e.g. retrieve_knowledge, triage
         │  └─ anthropic.messages.create Anthropic SDK: tokens; TraceVerde: cost
-  ticket-classifier kb-index | kb-eval  cli.py, no child spans
+  ticket-classifier kb-index | kb-eval  cli/main.py, no child spans
   ```
 
   The knowledge base has no spans of its own: only the Anthropic and LangGraph
@@ -371,8 +371,8 @@ The volumes have no size quota on macOS. Docker Desktop's disk image size
 - The knowledge base is local too: the embedding model runs on this machine
   (Hugging Face telemetry off), and PostgreSQL ([database/](../database/)) is not part
   of this stack and sends nothing.
-- `output/trace.jsonl` has the full graph states, including passages. It stays a local
-  file and is not exported.
+- `output/events.jsonl` (`EVENT_LOG_FILE`) has the full graph states, including
+  passages. It stays a local file and is not exported.
 - The app itself still sends ticket and customer data to the Anthropic API: that is
   how it classifies tickets.
 - Grafana and the collector are on the normal network. Grafana may download a missing

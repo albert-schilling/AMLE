@@ -14,20 +14,22 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 
 from ticket_classifier.cli import main
-from ticket_classifier.client import get_client
 from ticket_classifier.config import Settings
+from ticket_classifier.llm.client import get_client
 from ticket_classifier.models import KnowledgePassage
-from ticket_classifier.telemetry import (
+from ticket_classifier.observability.logs import (
     APP_LOGGER,
     EXPORT_LOG,
     OTEL_HANDLER_NAME,
-    TelemetrySetupError,
     attach_log_handler,
-    configure_telemetry,
     get_loggers,
-    log_exporter,
-    ticket_span,
 )
+from ticket_classifier.observability.setup import (
+    TelemetrySetupError,
+    configure_telemetry,
+    log_exporter,
+)
+from ticket_classifier.observability.spans import ticket_span
 
 
 @pytest.fixture
@@ -37,7 +39,7 @@ def instrument(mocker):
     mocker.patch(
         "opentelemetry.trace.get_tracer_provider", return_value=TracerProvider()
     )
-    mocker.patch("ticket_classifier.telemetry.attach_log_handler")
+    mocker.patch("ticket_classifier.observability.setup.attach_log_handler")
     return mocker.patch("genai_otel.instrument")
 
 
@@ -267,7 +269,7 @@ def test_logs_use_the_same_resource_as_traces(instrument, monkeypatch, mocker):
     monkeypatch.setenv("OTEL_ENABLED", "true")
     provider = TracerProvider()
     mocker.patch("opentelemetry.trace.get_tracer_provider", return_value=provider)
-    attach = mocker.patch("ticket_classifier.telemetry.attach_log_handler")
+    attach = mocker.patch("ticket_classifier.observability.setup.attach_log_handler")
 
     configure_telemetry(Settings())
 

@@ -1,6 +1,6 @@
 from ..config import get_settings
 from ..models import RetrievalStepError, TriageState, TriageUpdate
-from ..telemetry import get_loggers
+from ..observability import get_loggers
 from .names import CRITIQUE_RETRIEVAL
 
 logger, safe_log = get_loggers(__name__)

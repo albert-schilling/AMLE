@@ -1,8 +1,8 @@
 import pytest
 from helpers import REFUND_PASSAGE, reply_message
 
+from ticket_classifier.llm.replies import ReplyError, build_reply
 from ticket_classifier.models import Citation
-from ticket_classifier.replies import ReplyError, build_reply
 
 SHIPPING_PASSAGE = REFUND_PASSAGE.model_copy(
     update={"source": "shipping.md", "ordinal": 0, "text": "Free over 50 euros."}

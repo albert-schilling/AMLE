@@ -8,7 +8,7 @@ from typing import Protocol
 
 from langgraph.runtime import Runtime
 
-from .models import KnowledgePassage, Retrieval, RetrievalStrategy, Ticket
+from ..models import KnowledgePassage, Retrieval, RetrievalStrategy, Ticket
 
 
 class KnowledgeSearch(Protocol):

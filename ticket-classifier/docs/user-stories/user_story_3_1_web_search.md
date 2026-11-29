@@ -24,7 +24,7 @@ sources for web fetch.
 
 1. Setting `WEB_SEARCH_ENABLED`, default off. The URL-in-ticket setup stays the main path.
 2. `make_web_search_tool()` in `tools.py`: `max_uses: 3`, `allowed_domains: ["status.mollie.com"]`.
-3. Trace `web_search_tool_result` in `trace.py` (result list or error code).
+3. Trace `web_search_tool_result` in `observability/event_log.py` (result list or error code).
 4. Add ticket T-2003 without URL, plus tests for guardrails and trace.
 5. Run T-2003 about 10 times on `claude-haiku-5-5`. Count: searched, fetched, found the real status page.
 6. Note the result here.

@@ -2,12 +2,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from ticket_classifier.checkpoint import (
-    CHECKPOINT_SERDE,
-    open_checkpointer,
-    run_status,
-    thread_config,
-)
 from ticket_classifier.models import (
     Citation,
     KnowledgePassage,
@@ -16,6 +10,12 @@ from ticket_classifier.models import (
     RetrievalResult,
     Ticket,
     TicketClassification,
+)
+from ticket_classifier.workflow.checkpoint import (
+    CHECKPOINT_SERDE,
+    open_checkpointer,
+    run_status,
+    thread_config,
 )
 
 

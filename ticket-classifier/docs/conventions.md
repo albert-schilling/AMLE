@@ -26,12 +26,19 @@ Write clean code for humans: code a reader understands on the first pass.
 - A package exports its public interface in `__init__.py` (with `__all__`), and the
   rest of the app imports from there: `from .knowledge import open_knowledge_base`,
   not from `.knowledge.store`. Tests may import a submodule for its internals.
+  Exceptions: `workflow/` (its `graph` imports `nodes/`, whose nodes import
+  `workflow.context`; re-exports would loop) and `cli/` (only `main`).
+- Top-level packages by role: `cli/`, `workflow/`, `nodes/`, `llm/` (every prompt
+  and every model call), `knowledge/` (no model calls),
+  `observability/`, `data/`, `models/`. Only `config.py` and `__main__.py` stay at
+  the top.
 - One file per node in `nodes/`. Use node names and edge labels only from
   `nodes/names.py`, never as string literals.
 - Every run goes through `runner.run_thread`; a thread's status comes only from
   `checkpoint.run_status`.
 - The checkpointer is passed to `build_workflow`, never created inside it.
-- `cli.py` maps commands to exit codes; the work happens in `commands.py`.
+- `cli/main.py` maps commands to exit codes; the work happens in `cli/tickets.py`
+  and `cli/kb.py`.
 - A command checks what it needs (API key, database, model, index) before the first
   ticket, so a missing piece costs no API call.
 - Handles a node needs, like the knowledge base or the query writer, come through

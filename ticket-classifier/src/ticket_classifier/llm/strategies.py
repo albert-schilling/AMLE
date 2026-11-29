@@ -2,11 +2,11 @@
 
 from pydantic import ValidationError
 
+from ..config import get_settings
+from ..models import RetrievalStrategy, StrategyChoice, Ticket
+from ..observability import get_loggers
 from .client import get_client
-from .config import get_settings
-from .models import RetrievalStrategy, StrategyChoice, Ticket
 from .prompts import STRATEGY_SYSTEM_PROMPT, strategy_prompt
-from .telemetry import get_loggers
 
 logger, safe_log = get_loggers(__name__)
 

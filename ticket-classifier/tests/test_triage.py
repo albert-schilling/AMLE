@@ -2,11 +2,12 @@ import pytest
 from helpers import LOW, REFUND_PASSAGE, retrieved
 
 from ticket_classifier.config import get_settings
-from ticket_classifier.graph import build_workflow
+from ticket_classifier.llm import TriageError
+from ticket_classifier.llm.prompts import SYSTEM_PROMPT
 from ticket_classifier.models import TicketClassification, initial_state
-from ticket_classifier.nodes import TriageError, node_triage
+from ticket_classifier.nodes import node_triage
 from ticket_classifier.nodes.names import TRIAGE
-from ticket_classifier.prompts import SYSTEM_PROMPT
+from ticket_classifier.workflow.graph import build_workflow
 
 
 def test_calls_the_model_with_prompt_and_schema(model, make_ticket):

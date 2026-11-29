@@ -3,9 +3,9 @@
 from helpers import HIGH, REFUND_PASSAGE, reply_message, retrieved
 
 from ticket_classifier.config import get_settings
-from ticket_classifier.graph import build_workflow
+from ticket_classifier.llm.prompts import REPLY_SYSTEM_PROMPT
 from ticket_classifier.nodes import node_draft_reply
-from ticket_classifier.prompts import REPLY_SYSTEM_PROMPT
+from ticket_classifier.workflow.graph import build_workflow
 
 
 def state(make_ticket, *passages):

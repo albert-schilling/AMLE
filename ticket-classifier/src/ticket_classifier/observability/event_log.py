@@ -1,4 +1,4 @@
-"""JSON lines trace: one record per workflow event, for later analysis.
+"""JSON lines event log in ``EVENT_LOG_FILE``: one record per workflow event.
 
 Records hold ticket, customer and reviewer text, so this file is never exported.
 """
@@ -9,11 +9,11 @@ from typing import Any
 
 from pydantic_core import to_jsonable_python
 
-from .config import get_settings
+from ..config import get_settings
 
 
-def trace_event(ticket_id: str, node: str, event: str, data: Any) -> None:
-    """Append one event of a ticket's run to ``TRACE_FILE``.
+def log_event(ticket_id: str, node: str, event: str, data: Any) -> None:
+    """Append one event of a ticket's run to ``EVENT_LOG_FILE``.
 
     Models in ``data`` are written as JSON objects, not as Python reprs.
     """
@@ -24,7 +24,7 @@ def trace_event(ticket_id: str, node: str, event: str, data: Any) -> None:
         "event": event,
         "data": data,
     }
-    path = get_settings().trace_file
+    path = get_settings().event_log_file
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as file:
         file.write(json.dumps(to_jsonable_python(record)) + "\n")

@@ -16,7 +16,7 @@ help:
 	@echo "  make run     - Run the classifier script"
 	@echo "  make approve TICKET=T-1 NOTE=\"...\" - A human takes over a paused ticket"
 	@echo "  make decline TICKET=T-1 NOTE=\"...\" - No human takes over a paused ticket"
-	@echo "  make reset   - Delete saved runs, trace and results (paused tickets are lost)"
+	@echo "  make reset   - Delete saved runs, event log and results (paused tickets are lost)"
 	@echo "  make obs-up    - Start the local monitoring stack (Grafana: http://localhost:3000)"
 	@echo "  make obs-down  - Stop the monitoring stack (data is kept)"
 	@echo "  make obs-check - Check that all monitoring services are ready"
@@ -61,7 +61,7 @@ approve decline:
 # Start from scratch: the next run classifies every ticket again.
 reset:
 	@echo "WARNING: deletes saved runs; paused tickets cannot be resumed afterwards."
-	rm -f output/checkpoints.db output/trace.jsonl output/results.json
+	rm -f output/checkpoints.db output/events.jsonl output/results.json
 
 # Local monitoring stack, see monitoring/README.md.
 COMPOSE := docker compose -f monitoring/docker-compose.yml

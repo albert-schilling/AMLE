@@ -1,6 +1,6 @@
 import logging
 
-from .config import Settings
+from ..config import Settings
 
 HANDLER_NAME = "ticket_classifier"  # marks our handlers, so a second call can find them
 # No request dumps on DEBUG. The Anthropic SDK sends through httpx2 / httpcore2.

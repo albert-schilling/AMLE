@@ -8,7 +8,7 @@ from ..models import (
     TriageState,
     TriageUpdate,
 )
-from ..telemetry import get_loggers
+from ..observability import get_loggers
 
 logger, safe_log = get_loggers(__name__)
 

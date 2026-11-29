@@ -4,7 +4,7 @@ from functools import cache
 
 from anthropic import Anthropic
 
-from .config import get_settings
+from ..config import get_settings
 
 
 @cache

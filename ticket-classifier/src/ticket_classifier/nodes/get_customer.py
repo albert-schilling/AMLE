@@ -1,8 +1,8 @@
 from pydantic import ValidationError
 
-from ..customers import get_customer
+from ..data import get_customer
 from ..models import TriageState, TriageUpdate
-from ..telemetry import get_loggers
+from ..observability import get_loggers
 
 logger, safe_log = get_loggers(__name__)
 

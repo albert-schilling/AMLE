@@ -3,7 +3,7 @@ import pytest
 from helpers import KeywordEmbedder
 from psycopg import errors
 
-from ticket_classifier import commands
+from ticket_classifier.cli import kb
 from ticket_classifier.config import get_settings
 from ticket_classifier.knowledge.store import (
     EMBEDDING_DIMENSIONS,
@@ -316,8 +316,8 @@ def test_index_knowledge_builds_from_the_settings(
     open_db.return_value.__enter__.return_value = knowledge_db
     create_schema(knowledge_db)
 
-    first = commands.index_knowledge(get_settings())
-    second = commands.index_knowledge(get_settings())
+    first = kb.index_knowledge(get_settings())
+    second = kb.index_knowledge(get_settings())
 
     assert (first.chunk_count, first.reused) == (1, False)
     assert second.reused is True

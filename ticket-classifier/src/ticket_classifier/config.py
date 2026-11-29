@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     strategy_max_tokens: int = Field(default=50, gt=0)  # one label as JSON
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_file: Path | None = None  # also write the logs to this file, if set
-    trace_file: Path = Path("output/trace.jsonl")  # one JSON line per workflow event
+    event_log_file: Path = Path("output/events.jsonl")  # one JSON line per event
     tickets_path: Path = Path("fixtures/tickets.json")
     customers_path: Path = Path("fixtures/customers.json")
     results_path: Path = Path("output/results.json")

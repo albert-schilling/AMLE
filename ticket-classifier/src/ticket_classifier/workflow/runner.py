@@ -7,10 +7,8 @@ from anthropic import APIError
 from langgraph.graph import END
 from langgraph.types import Command, StateSnapshot
 
-from .checkpoint import run_status, thread_config
-from .context import WorkflowContext
-from .graph import Workflow
-from .models import (
+from ..llm import ReplyError, TriageError
+from ..models import (
     ClassifiedTicket,
     Escalated,
     EscalatedTicket,
@@ -20,10 +18,9 @@ from .models import (
     TriageState,
     initial_state,
 )
-from .nodes import TriageError
-from .replies import ReplyError
-from .telemetry import (
+from ..observability import (
     get_loggers,
+    log_event,
     record_failure,
     record_pause,
     record_reused,
@@ -31,7 +28,9 @@ from .telemetry import (
     record_status,
     ticket_span,
 )
-from .trace import trace_event
+from .checkpoint import run_status, thread_config
+from .context import WorkflowContext
+from .graph import Workflow
 
 logger, safe_log = get_loggers(__name__)
 
@@ -156,7 +155,7 @@ def run_thread(
 
             for node_name, update in part["data"].items():
                 if node_name != "__interrupt__":  # the pause is read from the state
-                    trace_event(ticket_id, node_name, "updated", update)
+                    log_event(ticket_id, node_name, "updated", update)
 
     state = workflow.get_state(config)
 
@@ -166,13 +165,13 @@ def run_thread(
         requests = [item.value for item in state.interrupts]
         safe_log.info("Ticket %s needs a human at %s", ticket_id, state.next[0])
         logger.info("Ticket %s review request: %s", ticket_id, requests)
-        trace_event(ticket_id, state.next[0], "paused", {"requests": requests})
+        log_event(ticket_id, state.next[0], "paused", {"requests": requests})
         record_pause(state.next[0])
         return None
     record_status("finished")
 
     values = state_values(state)
-    trace_event(ticket_id, END, "finished", values)
+    log_event(ticket_id, END, "finished", values)
 
     return values
 

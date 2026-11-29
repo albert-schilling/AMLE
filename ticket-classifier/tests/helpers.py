@@ -7,12 +7,6 @@ from anthropic.types import Message
 from langgraph.runtime import Runtime
 
 from ticket_classifier.config import get_settings
-from ticket_classifier.context import (
-    KnowledgeSearch,
-    QueryWriter,
-    StrategyChooser,
-    WorkflowContext,
-)
 from ticket_classifier.knowledge import KnowledgeIndexMissingError
 from ticket_classifier.models import (
     KnowledgePassage,
@@ -22,6 +16,12 @@ from ticket_classifier.models import (
     RetrievalStrategy,
     Ticket,
     TicketClassification,
+)
+from ticket_classifier.workflow.context import (
+    KnowledgeSearch,
+    QueryWriter,
+    StrategyChooser,
+    WorkflowContext,
 )
 
 HIGH = TicketClassification(category="billing", priority="high")

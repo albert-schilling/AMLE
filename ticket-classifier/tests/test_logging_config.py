@@ -3,7 +3,7 @@ import logging
 import pytest
 
 from ticket_classifier.config import Settings
-from ticket_classifier.logging_config import configure_logging
+from ticket_classifier.observability.logging_config import configure_logging
 
 
 @pytest.fixture(autouse=True)

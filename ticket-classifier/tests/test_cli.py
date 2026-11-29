@@ -2,7 +2,7 @@ import psycopg
 import pytest
 
 from ticket_classifier.cli import main
-from ticket_classifier.commands import MissingApiKeyError
+from ticket_classifier.cli.tickets import MissingApiKeyError
 from ticket_classifier.knowledge import (
     ChunkSettingResult,
     EmbeddingModelMissingError,
@@ -13,19 +13,17 @@ from ticket_classifier.knowledge import (
     SearchQuality,
     ThresholdResult,
 )
-from ticket_classifier.runner import BatchResult, NotPausedError
+from ticket_classifier.workflow.runner import BatchResult, NotPausedError
 
 
 @pytest.fixture
 def run(mocker):
-    return mocker.patch(
-        "ticket_classifier.cli.commands.run", return_value=BatchResult()
-    )
+    return mocker.patch("ticket_classifier.cli.tickets.run", return_value=BatchResult())
 
 
 @pytest.fixture
 def resume(mocker):
-    return mocker.patch("ticket_classifier.cli.commands.resume")
+    return mocker.patch("ticket_classifier.cli.tickets.resume")
 
 
 def test_run_passes_loaded_tickets(run, write_tickets):
@@ -107,7 +105,7 @@ def test_run_returns_2_when_the_knowledge_base_is_not_ready(run, write_tickets, 
 
 @pytest.fixture
 def index_knowledge(mocker):
-    return mocker.patch("ticket_classifier.cli.commands.index_knowledge")
+    return mocker.patch("ticket_classifier.cli.kb.index_knowledge")
 
 
 def test_kb_index_returns_0(index_knowledge):
@@ -133,7 +131,7 @@ def test_kb_index_returns_2_when_documents_or_database_are_missing(
 
 @pytest.fixture
 def evaluate(mocker):
-    return mocker.patch("ticket_classifier.cli.commands.evaluate_knowledge")
+    return mocker.patch("ticket_classifier.cli.kb.evaluate_knowledge")
 
 
 def test_kb_eval_prints_both_tables(evaluate, capsys):
