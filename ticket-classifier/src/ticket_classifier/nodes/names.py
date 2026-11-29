@@ -5,6 +5,7 @@ from typing import Final
 
 # Final: type checkers see each name as its Literal, e.g. for route_by_priority.
 GET_CUSTOMER: Final = "get_customer"
+CHOOSE_STRATEGY: Final = "choose_strategy"
 FORMULATE_QUERY: Final = "formulate_query"
 RETRIEVE_KNOWLEDGE: Final = "retrieve_knowledge"
 CRITIQUE_RETRIEVAL: Final = "critique_retrieval"
@@ -12,6 +13,11 @@ TRIAGE: Final = "triage"
 DRAFT_REPLY: Final = "draft_reply"
 HUMAN_REVIEW: Final = "human_review"
 MARK_HANDLED: Final = "mark_handled"
+
+# Edge labels of route_by_strategy: the strategies; graph.py maps them to nodes.
+DIRECT: Final = "direct"
+RETRIEVE: Final = "retrieve"
+ITERATIVE: Final = "iterative"
 
 # Edge labels of route_after_critique; graph.py maps them to nodes.
 REFORMULATE: Final = "reformulate"

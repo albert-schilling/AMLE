@@ -8,7 +8,7 @@ from typing import Protocol
 
 from langgraph.runtime import Runtime
 
-from .models import KnowledgePassage, Retrieval, Ticket
+from .models import KnowledgePassage, Retrieval, RetrievalStrategy, Ticket
 
 
 class KnowledgeSearch(Protocol):
@@ -28,10 +28,20 @@ class QueryWriter(Protocol):
     def __call__(self, ticket: Ticket, retrieval: Retrieval) -> str: ...
 
 
+class StrategyChooser(Protocol):
+    """Decides how hard to search for a ticket.
+
+    ``strategies.choose_strategy`` asks the model; tests use a fake.
+    """
+
+    def __call__(self, ticket: Ticket) -> RetrievalStrategy: ...
+
+
 @dataclass(frozen=True)
 class WorkflowContext:
     knowledge: KnowledgeSearch
     write_query: QueryWriter
+    choose_strategy: StrategyChooser
 
 
 class MissingContextError(RuntimeError):

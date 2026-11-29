@@ -30,7 +30,7 @@ def node_critique_retrieval(state: TriageState) -> TriageUpdate:
         "Ticket %s attempt %d of %d: best found score %s, %s",
         state["ticket"].id,
         judged.attempts,
-        max_attempts,
+        judged.attempt_limit(max_attempts),
         "none" if best is None else f"{best:.3f}",
         verdict,
     )

@@ -19,8 +19,8 @@ make format          # ruff format
   change in `knowledge/`, to SQL or to models the store reads, run `make test` (all
   tests).
 - `make run`, `make approve` and `make decline` use real data, and `make run` calls the
-  Anthropic API (costs money; per ticket 1 to 3 search query calls, triage and
-  reply). Never run them without asking.
+  Anthropic API (costs money; per ticket 1 strategy call, 0 to 3 search query
+  calls, triage and reply). Never run them without asking.
 - `make reset` deletes saved runs; paused tickets are lost. Ask first.
 - `make kb-index` and `make kb-eval` cost nothing (local model), but write to the
   `knowledge` database: `kb-eval` adds an index per chunk setting.

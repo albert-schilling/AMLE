@@ -7,13 +7,19 @@ from anthropic.types import Message
 from langgraph.runtime import Runtime
 
 from ticket_classifier.config import get_settings
-from ticket_classifier.context import KnowledgeSearch, QueryWriter, WorkflowContext
+from ticket_classifier.context import (
+    KnowledgeSearch,
+    QueryWriter,
+    StrategyChooser,
+    WorkflowContext,
+)
 from ticket_classifier.knowledge import KnowledgeIndexMissingError
 from ticket_classifier.models import (
     KnowledgePassage,
     Reply,
     Retrieval,
     RetrievalResult,
+    RetrievalStrategy,
     Ticket,
     TicketClassification,
 )
@@ -88,13 +94,33 @@ def echo_query(ticket: Ticket, retrieval: Retrieval) -> str:
     return ticket.text
 
 
+def always(strategy: RetrievalStrategy) -> StrategyChooser:
+    """Fake ``choose_strategy``: the same strategy for every ticket."""
+
+    def choose(ticket: Ticket) -> RetrievalStrategy:
+        return strategy
+
+    return choose
+
+
+def make_context(
+    knowledge: KnowledgeSearch,
+    write_query: QueryWriter = echo_query,
+    choose_strategy: StrategyChooser | None = None,
+) -> WorkflowContext:
+    """The context a run gets; by default it searches iteratively, as before W9D4."""
+    return WorkflowContext(
+        knowledge=knowledge,
+        write_query=write_query,
+        choose_strategy=choose_strategy or always("iterative"),
+    )
+
+
 def runtime(
     knowledge: KnowledgeSearch, write_query: QueryWriter = echo_query
 ) -> Runtime[WorkflowContext]:
     """The runtime a node gets inside a run, for calling it alone."""
-    return Runtime(
-        context=WorkflowContext(knowledge=knowledge, write_query=write_query)
-    )
+    return Runtime(context=make_context(knowledge, write_query))
 
 
 class ScriptedQueries:

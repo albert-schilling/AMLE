@@ -3,7 +3,7 @@ labelled questions to measure the search."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
@@ -92,15 +92,32 @@ class RetrievalResult(BaseModel):
         return max((p.score for p in self.passages + self.weak), default=None)
 
 
+RetrievalStrategy = Literal["direct", "retrieve", "iterative"]
+"""How hard to search: ``direct`` not at all (the ticket asks nothing a policy
+answers), ``retrieve`` once, ``iterative`` with rewords up to
+``KNOWLEDGE_MAX_ATTEMPTS``."""
+
+
+class StrategyChoice(BaseModel):
+    """The model's answer when asked how hard to search."""
+
+    strategy: RetrievalStrategy
+
+
 class RetrievalStepError(RuntimeError):
     """A retrieval node ran before the step it needs: the graph is wired wrong."""
 
 
 class Retrieval(BaseModel):
-    """The knowledge retrieval of one ticket: every query tried, the latest result and
-    the critique's verdict on it. Immutable: each step returns a new object."""
+    """The knowledge retrieval of one ticket: how hard to search, every query tried,
+    the latest result and the critique's verdict on it. Immutable: each step returns
+    a new object."""
 
     model_config = ConfigDict(frozen=True, use_attribute_docstrings=True)
+
+    strategy: RetrievalStrategy = "iterative"
+    """How hard to search. ``iterative`` until ``choose_strategy`` decides: the safe
+    default searches the most."""
 
     queries: tuple[str, ...] = ()
     """Every query so far, oldest first. Its length is the number of searches."""
@@ -113,7 +130,10 @@ class Retrieval(BaseModel):
 
     @model_validator(mode="after")
     def steps_in_order(self) -> Self:
-        """A result needs a query, a verdict needs a result."""
+        """A result needs a query, a verdict needs a result; ``direct`` searches
+        nothing."""
+        if self.strategy == "direct" and self.queries:
+            raise ValueError("a direct retrieval has no queries")
         if self.result is not None and not self.queries:
             raise ValueError("a search result needs a query")
         if self.ok is not None and self.result is None:
@@ -141,23 +161,34 @@ class Retrieval(BaseModel):
         """The latest result's passages below the threshold, for a reword prompt."""
         return self.result.weak if self.result else ()
 
+    def attempt_limit(self, max_attempts: int) -> int:
+        """Searches this strategy allows: one for ``retrieve``, else
+        ``max_attempts`` (the ``KNOWLEDGE_MAX_ATTEMPTS`` setting)."""
+        return 1 if self.strategy == "retrieve" else max_attempts
+
     def can_reword(self, max_attempts: int) -> bool:
         """Judged weak with attempts left: worth another query. The one place that
         decides between a reword and going on."""
-        return self.ok is False and self.attempts < max_attempts
+        return self.ok is False and self.attempts < self.attempt_limit(max_attempts)
+
+    def with_strategy(self, strategy: RetrievalStrategy) -> Retrieval:
+        """Decide how hard to search, before the first query."""
+        return Retrieval(strategy=strategy, queries=self.queries)
 
     def with_query(self, query: str) -> Retrieval:
         """Start the next attempt. Result and verdict belonged to the previous query,
         so they are cleared."""
-        return Retrieval(queries=(*self.queries, query))
+        return Retrieval(strategy=self.strategy, queries=(*self.queries, query))
 
     def with_result(self, result: RetrievalResult) -> Retrieval:
         """The latest query's result, not judged yet."""
-        return Retrieval(queries=self.queries, result=result)
+        return Retrieval(strategy=self.strategy, queries=self.queries, result=result)
 
     def judged(self, ok: bool) -> Retrieval:
         """The critique's verdict on the latest result."""
-        return Retrieval(queries=self.queries, result=self.result, ok=ok)
+        return Retrieval(
+            strategy=self.strategy, queries=self.queries, result=self.result, ok=ok
+        )
 
 
 class SearchQuery(BaseModel):

@@ -7,8 +7,10 @@ items move to the bottom.
 ## Next
 
 - **Reset saved runs.** The state changed (`Retrieval` replaced the four search keys,
-  then `search` became `retrieval`). Run `make reset` before the next `make run`.
-- **Branch and pull request** for the W9D2 and W9D3 work (`plan_w9d3.md` step 14).
+  `search` became `retrieval`, W9D4 added `strategy`). Run `make reset` before the
+  next `make run`.
+- **Demo run of W9D4** with `fixtures/tickets_routing.json` (`plan_w9d4.md` step 11).
+- **Branch and pull request** for the W9D2, W9D3 and W9D4 work.
 
 ## Reply quality (Phase E of `plan_w9d2.md`)
 
@@ -25,10 +27,13 @@ items move to the bottom.
 
 - **Score-only critique lets unrelated passages pass.** T-3002 (gift cards) found
   account and billing passages at 0.67 and never reworded. Options: a higher
-  `KNOWLEDGE_MIN_SCORE`, or a model critique. W9D4's router helps only partly.
+  `KNOWLEDGE_MIN_SCORE`, or a model critique. W9D4's router does not fix it: an
+  `iterative` ticket with unrelated passages above the floor still stops.
 - **Does the model query beat the raw ticket text?** `kb-eval` could compare both on
   the labelled questions.
 - **Cheaper `QUERY_MODEL`?** Measure cost and query quality on a real run.
+- **Measure the strategy router:** searches saved, and false skips (a real question
+  routed `direct`) on a labelled set. Decides whether the router stays.
 
 ## Features
 

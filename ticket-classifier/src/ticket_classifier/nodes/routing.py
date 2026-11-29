@@ -1,7 +1,7 @@
 from typing import Literal
 
 from ..config import get_settings
-from ..models import TriageState
+from ..models import RetrievalStrategy, TriageState
 from .names import HUMAN_REVIEW, MARK_HANDLED, REFORMULATE, RETRIEVAL_DONE
 
 
@@ -14,6 +14,16 @@ def route_by_priority(state: TriageState) -> Literal["human_review", "mark_handl
     if state["classification"].priority == "high":
         return HUMAN_REVIEW
     return MARK_HANDLED
+
+
+def route_by_strategy(state: TriageState) -> RetrievalStrategy:
+    """``direct`` skips the search, ``retrieve`` and ``iterative`` start it.
+
+    Returns the strategy as label: ``graph.py`` maps it to a node, and the diagram
+    shows it on the edge. A run that has not chosen yet has the safe default,
+    ``iterative``.
+    """
+    return state["retrieval"].strategy
 
 
 def route_after_critique(

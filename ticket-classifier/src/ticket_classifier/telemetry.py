@@ -221,7 +221,9 @@ def record_state(state: TriageState) -> None:
 
 
 def record_retrieval(span: trace.Span, retrieval: Retrieval) -> None:
-    """Attempts and verdict, and the latest result's passages as citations."""
+    """Strategy, attempts and verdict, and the latest result's passages as
+    citations."""
+    span.set_attribute("knowledge.strategy", retrieval.strategy)
     if retrieval.attempts:
         span.set_attribute("knowledge.attempts", retrieval.attempts)
     if retrieval.ok is not None:

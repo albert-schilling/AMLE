@@ -121,7 +121,7 @@ def test_ticket_span_marks_a_reply_without_sources(
     assert span.attributes["reply.has_sources"] is False
 
 
-def test_ticket_span_has_search_attempts_and_verdict(
+def test_ticket_span_has_strategy_search_attempts_and_verdict(
     model, knowledge, write_tickets, finished_spans, monkeypatch
 ):
     monkeypatch.setenv("KNOWLEDGE_MAX_ATTEMPTS", "2")
@@ -129,6 +129,7 @@ def test_ticket_span_has_search_attempts_and_verdict(
     main(["run", str(write_tickets([{"id": "T-1", "text": "x"}]))])
 
     (span,) = by_name(finished_spans(), "ticket.run")
+    assert span.attributes["knowledge.strategy"] == "iterative"
     assert span.attributes["knowledge.attempts"] == 2
     assert span.attributes["knowledge.retrieval_ok"] is False
 

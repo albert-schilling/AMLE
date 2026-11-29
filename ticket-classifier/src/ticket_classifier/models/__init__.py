@@ -8,7 +8,9 @@ from .knowledge import (
     Retrieval,
     RetrievalResult,
     RetrievalStepError,
+    RetrievalStrategy,
     SearchQuery,
+    StrategyChoice,
 )
 from .reply import Citation, Reply
 from .results import ClassifiedTicket, EscalatedTicket, ResolvedTicket, TicketResult
@@ -43,8 +45,10 @@ __all__ = [
     "ResolvedTicket",
     "RetrievalResult",
     "RetrievalStepError",
+    "RetrievalStrategy",
     "Retrieval",
     "SearchQuery",
+    "StrategyChoice",
     "Ticket",
     "TicketClassification",
     "TicketResult",

@@ -5,13 +5,20 @@ from graphlib import TopologicalSorter
 import anthropic
 import httpx
 import pytest
-from helpers import REFUND_PASSAGE, WEAK_PASSAGE, ScriptedQueries, retrieved, runtime
+from helpers import (
+    REFUND_PASSAGE,
+    WEAK_PASSAGE,
+    ScriptedQueries,
+    make_context,
+    retrieved,
+    runtime,
+)
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.runtime import Runtime
 
 from ticket_classifier.checkpoint import thread_config
 from ticket_classifier.config import get_settings
-from ticket_classifier.context import MissingContextError, WorkflowContext
+from ticket_classifier.context import MissingContextError
 from ticket_classifier.graph import build_workflow
 from ticket_classifier.models import Retrieval, RetrievalStepError
 from ticket_classifier.nodes import (
@@ -47,9 +54,7 @@ def test_reword_gets_the_failed_search(knowledge, make_ticket):
 
 def test_formulate_query_reports_the_call_without_the_query(knowledge, make_ticket):
     events = []
-    context = WorkflowContext(
-        knowledge=knowledge, write_query=ScriptedQueries("refund")
-    )
+    context = make_context(knowledge, ScriptedQueries("refund"))
 
     node_formulate_query(
         {"ticket": make_ticket(id="T-1"), "retrieval": Retrieval()},
@@ -115,7 +120,7 @@ def run_with(model, knowledge, make_ticket):
 
     def run(write_query):
         workflow = build_workflow(InMemorySaver())
-        context = WorkflowContext(knowledge=knowledge, write_query=write_query)
+        context = make_context(knowledge, write_query)
         run_ticket(workflow, context, make_ticket(id="T-1"))
         return workflow.get_state(thread_config("T-1")).values
 
@@ -167,7 +172,7 @@ def test_failed_query_call_continues_in_the_loop_on_the_next_run(
     knowledge.by_query = {"refund": [REFUND_PASSAGE]}
     timeout = anthropic.APITimeoutError(httpx.Request("POST", "https://api.test"))
     write_query = ScriptedQueries("so angry", timeout, "refund")
-    context = WorkflowContext(knowledge=knowledge, write_query=write_query)
+    context = make_context(knowledge, write_query)
     workflow = build_workflow(InMemorySaver())
     ticket = make_ticket(id="T-1")
 

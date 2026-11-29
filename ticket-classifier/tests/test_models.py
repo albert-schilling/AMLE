@@ -90,3 +90,27 @@ def test_can_reword_only_a_weak_result_with_attempts_left(ok, attempts, can_rewo
 
 def test_cannot_reword_before_the_verdict():
     assert not Retrieval(queries=("query",), result=RESULT_OF_A_SEARCH).can_reword(3)
+
+
+def test_direct_retrieval_with_a_query_is_rejected():
+    with pytest.raises(ValidationError):
+        Retrieval(strategy="direct", queries=("refund",))
+
+
+@pytest.mark.parametrize(
+    ("strategy", "limit"), [("retrieve", 1), ("iterative", 3), ("direct", 3)]
+)
+def test_attempt_limit_per_strategy(strategy, limit):
+    assert Retrieval(strategy=strategy).attempt_limit(max_attempts=3) == limit
+
+
+def test_each_step_keeps_the_strategy():
+    retrieval = (
+        Retrieval()
+        .with_strategy("retrieve")
+        .with_query("refund")
+        .with_result(RESULT_OF_A_SEARCH)
+        .judged(False)
+    )
+
+    assert retrieval.strategy == "retrieve"

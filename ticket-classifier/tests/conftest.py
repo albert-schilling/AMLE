@@ -3,7 +3,7 @@ import os
 
 import psycopg
 import pytest
-from helpers import LOW, FakeKnowledge, echo_query, reply_message
+from helpers import LOW, FakeKnowledge, always, echo_query, reply_message
 from opentelemetry import trace
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
@@ -102,8 +102,18 @@ def private_query_writer(mocker):
 
 
 @pytest.fixture
-def workflow_context(knowledge, query_writer):
-    return WorkflowContext(knowledge=knowledge, write_query=query_writer)
+def strategy_chooser(mocker):
+    """Every ticket searches iteratively, also in the commands: no model call."""
+    chooser = always("iterative")
+    mocker.patch("ticket_classifier.commands.choose_strategy", chooser)
+    return chooser
+
+
+@pytest.fixture
+def workflow_context(knowledge, query_writer, strategy_chooser):
+    return WorkflowContext(
+        knowledge=knowledge, write_query=query_writer, choose_strategy=strategy_chooser
+    )
 
 
 @pytest.fixture
@@ -119,11 +129,11 @@ def reply_api(mocker):
 
 
 @pytest.fixture
-def model(mocker, customers_file, knowledge, query_writer, reply_api):
+def model(mocker, customers_file, knowledge, query_writer, strategy_chooser, reply_api):
     """Mock the triage call; returns the mocked ``parse`` to count calls.
 
-    Every graph run needs the knowledge base, the query writer and the reply call
-    too, so this brings their fakes.
+    Every graph run needs the knowledge base, the query writer, the strategy chooser
+    and the reply call too, so this brings their fakes.
 
     The ticket text picks the outcome via ``model.outcomes[text]``, default ``LOW``.
     An outcome is a classification, None (no parsed output) or an exception.

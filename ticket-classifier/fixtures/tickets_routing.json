@@ -1,0 +1,16 @@
+[
+  {
+    "id": "T-4001",
+    "customer_id": "1001",
+    "text": "Thanks a lot, the new password works. That's all I needed!"
+  },
+  {
+    "id": "T-4002",
+    "text": "How long does a refund take after I send an item back?"
+  },
+  {
+    "id": "T-4003",
+    "customer_id": "1003",
+    "text": "Something is off with my last order. The amount looks different from what I remember and nobody told me why."
+  }
+]

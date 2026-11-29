@@ -4,12 +4,20 @@ Classifies support tickets into a category (`billing`, `technical`, `account`, `
 and a priority (`low`, `medium`, `high`) with Claude, as a LangGraph workflow:
 
 ```
-START → get_customer → formulate_query → retrieve_knowledge → critique_retrieval → triage → draft_reply → high priority? → human_review → END
-                             ▲                                       │                                          else → mark_handled → END
-                             └──────── weak, attempts left ──────────┘
+START → get_customer → choose_strategy ─ direct ───────────────────────────────────────────────────────────────────┐
+                              │                                                                                    ▼
+                              └ retrieve, iterative → formulate_query → retrieve_knowledge → critique_retrieval → triage → draft_reply → high priority? → human_review → END
+                                                            ▲                                       │                                       else → mark_handled → END
+                                                            └──── weak, iterative, attempts left ───┘
 ```
 
+Diagrams of the workflow, the search and a ticket's run: [docs/workflow.md](docs/workflow.md).
+
 - `get_customer` reads the customer from `CUSTOMERS_PATH` (if the ticket has an id).
+- `choose_strategy` asks Claude how hard to search: `direct` (the ticket asks
+  nothing a policy answers, e.g. a thank-you) skips the search, `retrieve` (one
+  clear policy question) searches once, `iterative` searches with rewords. No usable
+  answer means `iterative`: a wrong choice searches more, never less.
 - `formulate_query` asks Claude for a short search query (a few keywords naming the
   policy topic). `retrieve_knowledge` searches it (see
   [Knowledge base](#knowledge-base)). `critique_retrieval` checks the result without
@@ -49,10 +57,11 @@ uv run ticket-classifier run path/to/tickets.json
 uv run python -m ticket_classifier run   # same program, without the console script
 ```
 
-Calls the Anthropic API and may incur charges: per ticket one to
-`KNOWLEDGE_MAX_ATTEMPTS` query calls, one triage call and one reply call.
-`fixtures/tickets_agentic.json` shows the search loop: a venting ticket that needs a
-better query, and a question the policies do not cover.
+Calls the Anthropic API and may incur charges: per ticket one strategy call, zero
+(`direct`), one (`retrieve`) or up to `KNOWLEDGE_MAX_ATTEMPTS` (`iterative`) query
+calls, one triage call and one reply call. `fixtures/tickets_agentic.json` shows the
+search loop: a venting ticket that needs a better query, and a question the policies
+do not cover. `fixtures/tickets_routing.json` has one ticket per strategy.
 
 ### Human review of high-priority tickets
 
@@ -164,7 +173,8 @@ Dashboards (user `admin`): [metrics](http://localhost:3000/d/ticket-classifier),
 
 Environment variables or `.env`, see [.env.example](.env.example):
 `ANTHROPIC_API_KEY` (required for `run`), `MODEL`, `MAX_TOKENS`, `REPLY_MODEL`
-(default: `MODEL`), `REPLY_MAX_TOKENS`, `QUERY_MODEL` (default: `MODEL`), `QUERY_MAX_TOKENS`, `LOG_LEVEL`, `LOG_FILE`,
+(default: `MODEL`), `REPLY_MAX_TOKENS`, `QUERY_MODEL` (default: `MODEL`), `QUERY_MAX_TOKENS`, `STRATEGY_MODEL` (default:
+`MODEL`), `STRATEGY_MAX_TOKENS`, `LOG_LEVEL`, `LOG_FILE`,
 `TRACE_FILE`, `TICKETS_PATH`, `CUSTOMERS_PATH`, `RESULTS_PATH`,
 `CHECKPOINT_PATH`, `GRAPH_PATH`.
 
@@ -188,17 +198,18 @@ OpenTelemetry (off by default): `OTEL_ENABLED`, `OTEL_SERVICE_NAME`,
 | `checkpoint.py` | SQLite checkpointer that loads only known state types |
 | `runner.py` | run each ticket in its own thread (streamed), resume paused or crashed runs, collect failures |
 | `graph.py` | build the workflow, write the mermaid diagram |
-| `context.py` | runtime context of a run (knowledge base, query writer), not saved in checkpoints |
+| `context.py` | runtime context of a run (knowledge base, query writer, strategy chooser), not saved in checkpoints |
 | `knowledge/` | `documents.py`, `chunking.py`, `embedder.py` (fastembed), `store.py` (PostgreSQL), `evaluation.py` (kb-eval) |
-| `nodes/` | one file per node, the router, the node names |
-| `prompts.py`, `client.py` | system prompts and user messages (triage, reply), Anthropic client |
+| `nodes/` | one file per node, the routers, the node names and edge labels |
+| `prompts.py`, `client.py` | system prompts and user messages (strategy, query, triage, reply), Anthropic client |
+| `strategies.py` | the strategy call: how hard to search, fallback to `iterative` |
 | `queries.py` | the search query call: opening query or reword, fallback to the ticket text |
 | `replies.py` | build the `Reply` from the API answer: citation numbers, markers, source list |
 | `customers.py` | customer data access (swap for a DB later) |
 | `storage.py` | read tickets, write or merge results |
 | `trace.py`, `logging_config.py` | JSON lines trace, logger setup |
 | `telemetry.py` | OpenTelemetry: settings to the SDK, start TraceVerde, send our logs |
-| `models/` | data only: `domain.py` (input), `state.py` (graph state), `results.py` (output rows), `knowledge.py` (chunks, passages, retrieval result, labelled questions), `reply.py` (draft reply, citations) |
+| `models/` | data only: `domain.py` (input), `state.py` (graph state), `results.py` (output rows), `knowledge.py` (chunks, passages, retrieval with its strategy, labelled questions), `reply.py` (draft reply, citations) |
 | `config.py` | settings |
 
 ## Development

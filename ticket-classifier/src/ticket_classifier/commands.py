@@ -20,6 +20,7 @@ from .models import ClassifiedTicket, HumanAnswer, Ticket
 from .queries import write_query
 from .runner import BatchResult, resume_ticket, run_all, to_classified_ticket
 from .storage import merge_results, save_results
+from .strategies import choose_strategy
 from .telemetry import get_loggers, ticket_span
 
 logger, safe_log = get_loggers(__name__)
@@ -46,7 +47,11 @@ def run(tickets: list[Ticket], settings: Settings) -> BatchResult:
             workflow = build_workflow(checkpointer)
             write_mermaid(workflow, settings.graph_path)
 
-            context = WorkflowContext(knowledge=knowledge, write_query=write_query)
+            context = WorkflowContext(
+                knowledge=knowledge,
+                write_query=write_query,
+                choose_strategy=choose_strategy,
+            )
 
             batch = run_all(tickets, workflow=workflow, context=context)
 
