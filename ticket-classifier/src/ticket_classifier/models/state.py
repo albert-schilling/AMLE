@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 from .domain import Customer, Ticket, TicketClassification
 from .knowledge import KnowledgePassage, Retrieval
+from .memory import Recall
 from .reply import Reply
 
 
@@ -27,6 +28,9 @@ class TriageUpdate(TypedDict, total=False):
     customer: Customer | None
     """None: no id, unknown, or unreadable."""
 
+    recalled: Recall
+    """The customer's earlier tickets that fit this one: background for the reply."""
+
     retrieval: Retrieval
     """Queries, latest result and verdict."""
 
@@ -36,6 +40,9 @@ class TriageUpdate(TypedDict, total=False):
     """Draft with cited policies, for a person to send."""
 
     escalation: Escalation
+
+    memory_written: bool
+    """False: the ticket had no customer id, or its memory was already there."""
 
 
 class TriageState(TriageUpdate):
@@ -48,8 +55,8 @@ class TriageState(TriageUpdate):
 
 
 def initial_state(ticket: Ticket) -> TriageState:
-    """What a new run starts with: the ticket and a retrieval with no query yet."""
-    return TriageState(ticket=ticket, retrieval=Retrieval())
+    """What a new run starts with: the ticket, nothing recalled, no query yet."""
+    return TriageState(ticket=ticket, recalled=Recall(), retrieval=Retrieval())
 
 
 class EscalationRequest(TypedDict):

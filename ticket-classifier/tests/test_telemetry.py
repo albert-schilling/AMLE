@@ -194,6 +194,7 @@ def test_unmarked_line_is_not_exported_but_still_logged(exported_logs, caplog):
 def test_run_and_resume_export_no_ticket_customer_policy_query_or_reply_text(
     model,
     knowledge,
+    memory,
     reply_api,
     write_tickets,
     exported_logs,
@@ -208,7 +209,10 @@ def test_run_and_resume_export_no_ticket_customer_policy_query_or_reply_text(
         {"text": "private reply text", "cited": [(0, "private policy")]}
     )
     model.outcomes["private ticket text"] = HIGH
-    tickets = write_tickets([{"id": "T-1", "text": "private ticket text"}])
+    memory.write("1001", "T-0", "private memory text")
+    tickets = write_tickets(
+        [{"id": "T-1", "customer_id": "1001", "text": "private ticket text"}]
+    )
 
     main(["run", str(tickets)])
     main(["resume", "T-1", "--approve", "--note", "private reviewer note"])
@@ -218,7 +222,10 @@ def test_run_and_resume_export_no_ticket_customer_policy_query_or_reply_text(
     assert "refunds.md#1" in bodies  # the citation is safe, the text is not
     assert "reply drafted, citations=1" in bodies
     assert "attempt 1 of 3" in bodies
+    assert "recalled 1 memories: T-0" in bodies  # the id is safe, the text is not
+    assert "memory written" in bodies
     for private in (
+        "private memory",
         "private query",
         "private ticket text",
         "private reviewer note",

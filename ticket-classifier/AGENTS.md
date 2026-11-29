@@ -16,12 +16,14 @@ make format          # ruff format
 ```
 
 - Run `make lint`, `make format` and `make unit-test` after every change. After a
-  change in `knowledge/`, to SQL or to models the store reads, run `make test` (all
-  tests).
-- `make run`, `make approve` and `make decline` use real data, and `make run` calls the
-  Anthropic API (costs money; per ticket 1 strategy call, 0 to 3 search query
-  calls, triage and reply). Never run them without asking.
-- `make reset` deletes saved runs; paused tickets are lost. Ask first.
+  change in `knowledge/` or `memory/`, to SQL or to models a store reads, run
+  `make test` (all tests).
+- `make run`, `make approve` and `make decline` use real data and write customer
+  memories to the `knowledge` database; `make run` calls the Anthropic API (costs
+  money; per ticket 1 strategy call, 0 to 3 search query calls, triage and reply).
+  Never run them without asking.
+- `make reset` deletes saved runs; paused tickets are lost. Customer memories stay in
+  the `knowledge` database. Ask first.
 - `make kb-index` and `make kb-eval` cost nothing (local model), but write to the
   `knowledge` database: `kb-eval` adds an index per chunk setting.
 - Never print or copy secrets: `.env` and `database/.env` hold the API key and the

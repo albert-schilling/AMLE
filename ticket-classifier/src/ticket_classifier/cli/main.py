@@ -85,12 +85,19 @@ def handle_run(args: RunArgs, settings: Settings) -> int:
 
 
 def handle_resume(args: ResumeArgs, settings: Settings) -> int:
-    """Answer one paused ticket; 2 if it has no paused run."""
+    """Answer one paused ticket; 2 if it has no paused run or the database (for its
+    memory) is not ready."""
     try:
         tickets.resume(args.ticket_id, args.answer, settings)
     except NotPausedError as error:
         safe_log.error("%s", error)
         return 2
+    except (KnowledgeDatabaseNotConfiguredError, EmbeddingModelMissingError) as error:
+        safe_log.error("Database not ready: %s", type(error).__name__)
+        logger.error("%s", error)
+        return 2
+    except psycopg.OperationalError as error:
+        return database_unreachable(error)
     return 0
 
 

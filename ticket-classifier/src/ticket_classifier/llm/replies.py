@@ -9,6 +9,7 @@ from ..models import (
     Citation,
     Customer,
     KnowledgePassage,
+    Memory,
     Reply,
     Ticket,
     TicketClassification,
@@ -29,8 +30,10 @@ def draft_reply(
     customer: Customer | None,
     classification: TicketClassification,
     passages: Sequence[KnowledgePassage],
+    memories: Sequence[Memory] = (),
 ) -> Reply:
-    """Draft a reply from the passages, with citations from the API.
+    """Draft a reply from the passages, with citations from the API. ``memories``
+    are background: never cited.
 
     A separate call from triage: citations do not work with structured outputs.
     Raises ``ReplyError`` if the model gives no usable reply.
@@ -43,7 +46,9 @@ def draft_reply(
         messages=[
             {
                 "role": "user",
-                "content": reply_content(ticket, customer, classification, passages),
+                "content": reply_content(
+                    ticket, customer, classification, passages, memories
+                ),
             }
         ],
     )

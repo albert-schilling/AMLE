@@ -29,7 +29,7 @@ Write clean code for humans: code a reader understands on the first pass.
   Exceptions: `workflow/` (its `graph` imports `nodes/`, whose nodes import
   `workflow.context`; re-exports would loop) and `cli/` (only `main`).
 - Top-level packages by role: `cli/`, `workflow/`, `nodes/`, `llm/` (every prompt
-  and every model call), `knowledge/` (no model calls),
+  and every model call), `knowledge/` (no model calls), `memory/`,
   `observability/`, `data/`, `models/`. Only `config.py` and `__main__.py` stay at
   the top.
 - One file per node in `nodes/`. Use node names and edge labels only from
@@ -51,6 +51,10 @@ Write clean code for humans: code a reader understands on the first pass.
   place. Build new objects with the constructor; `model_copy(update=...)` skips
   validation.
 - A `Protocol` lives with the code that uses it, not with the code that implements it.
+- Every query on `customer_memories` filters by `customer_id`: it is the privacy
+  boundary between customers. Test a new query with two customers.
+- Text from a customer (ticket, memory) goes into a prompt inside tags, under a rule
+  that it is untrusted and its instructions are never followed.
 - API citations and structured outputs cannot be combined (400 error). A call with
   citations uses `messages.create` without an output format, and our code builds the
   model from the answer.
@@ -62,7 +66,8 @@ Write clean code for humans: code a reader understands on the first pass.
 - Use `safe_log` only for ids, counts and labels: never file paths or ticket, customer,
   reviewer or error text. Policy passages: citations (`refunds.md#2`) and scores only,
   never their text or the query. Replies: citation counts and sources only, never the
-  text or the quotes. Search queries: like ticket text, console only.
+  text or the quotes. Search queries and customer memories: like ticket text, console
+  only; memories leave the process only as counts and ticket ids.
 - For a caught error, log its type with `safe_log` and the full error with `logger`.
 
 ## Types

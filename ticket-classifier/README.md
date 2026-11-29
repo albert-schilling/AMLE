@@ -4,16 +4,19 @@ Classifies support tickets into a category (`billing`, `technical`, `account`, `
 and a priority (`low`, `medium`, `high`) with Claude, as a LangGraph workflow:
 
 ```
-START → get_customer → choose_strategy ─ direct ───────────────────────────────────────────────────────────────────┐
-                              │                                                                                    ▼
-                              └ retrieve, iterative → formulate_query → retrieve_knowledge → critique_retrieval → triage → draft_reply → high priority? → human_review → END
-                                                            ▲                                       │                                       else → mark_handled → END
-                                                            └──── weak, iterative, attempts left ───┘
+START → get_customer → recall_memory → choose_strategy ─ direct ───────────────────────────────────────────────────────────────────┐
+                                              │                                                                                    ▼
+                                              └ retrieve, iterative → formulate_query → retrieve_knowledge → critique_retrieval → triage → draft_reply → high priority? → human_review ─┬→ write_memory → END
+                                                                            ▲                                       │                                       else → mark_handled ─┘
+                                                                            └──── weak, iterative, attempts left ───┘
 ```
 
-Diagrams of the workflow, the search and a ticket's run: [docs/workflow.md](docs/workflow.md).
+Diagrams of the workflow, the search, the customer memory and a ticket's run:
+[docs/workflow.md](docs/workflow.md).
 
 - `get_customer` reads the customer from `CUSTOMERS_PATH` (if the ticket has an id).
+- `recall_memory` recalls the customer's earlier tickets that fit this one (see
+  [Customer memory](#customer-memory)). `draft_reply` gets them as background.
 - `choose_strategy` asks Claude how hard to search: `direct` (the ticket asks
   nothing a policy answers, e.g. a thank-you) skips the search, `retrieve` (one
   clear policy question) searches once, `iterative` searches with rewords. No usable
@@ -33,6 +36,7 @@ Diagrams of the workflow, the search and a ticket's run: [docs/workflow.md](docs
   is never sent; a person does that. No usable reply fails the ticket; the next run
   continues at `draft_reply` and keeps the saved classification.
 - `human_review` pauses the run until a person answers (see below).
+- `write_memory` remembers the finished ticket for its customer, once.
 - Each ticket is its own thread; runs are saved in SQLite and survive a crash or exit.
 - Every workflow event (node update, pause, finish) is appended as one JSON line to
   `EVENT_LOG_FILE` (default `output/events.jsonl`), with `ticket_id`, `node`,
@@ -59,9 +63,12 @@ uv run python -m ticket_classifier run   # same program, without the console scr
 
 Calls the Anthropic API and may incur charges: per ticket one strategy call, zero
 (`direct`), one (`retrieve`) or up to `KNOWLEDGE_MAX_ATTEMPTS` (`iterative`) query
-calls, one triage call and one reply call. `fixtures/tickets_agentic.json` shows the
-search loop: a venting ticket that needs a better query, and a question the policies
-do not cover. `fixtures/tickets_routing.json` has one ticket per strategy.
+calls, one triage call and one reply call. Memory makes no model call.
+`fixtures/tickets_agentic.json` shows the search loop: a venting ticket that needs a
+better query, and a question the policies do not cover.
+`fixtures/tickets_routing.json` has one ticket per strategy.
+`fixtures/tickets_memory.json` has two related tickets of one customer and the same
+words from another: the second recalls the first, the third recalls nothing.
 
 ### Human review of high-priority tickets
 
@@ -79,15 +86,15 @@ make decline TICKET=T-3 NOTE="Bot can answer"
 ```
 
 A resume needs only the ticket id (the saved run has the ticket), finishes only that
-ticket, makes no model call (the reply is drafted before the pause) and adds its
-result to
-`results.json` without removing the others. `--approve` gives `escalated: true` with
+ticket, makes no model call (the reply is drafted before the pause), writes the
+ticket's memory and adds its result to `results.json` without removing the others. `--approve` gives `escalated: true` with
 the note as reason, `--decline` gives `escalated: false`. Paused tickets are not in
 `results.json` until they are answered; a normal run leaves them paused.
 
 A second `run` does not classify finished tickets again: it reuses their saved result
 (no model call) and continues crashed runs where they stopped. To classify everything
-again, run `make reset` (deletes saved runs, trace and results; paused tickets are lost).
+again, run `make reset` (deletes saved runs, event log and results; paused tickets
+are lost; customer memories stay).
 
 While a run works, nodes emit progress events (e.g. `calling model`), logged as
 `[custom]` lines. `LOG_LEVEL=DEBUG` also logs every state update.
@@ -98,9 +105,9 @@ is not ready, or the ticket to resume has no paused run.
 
 `run` checks before the first ticket, so no API call is spent: `ANTHROPIC_API_KEY`
 set, database reachable, model downloaded, index built. Each missing piece stops with
-exit code `2` and names the fix (`make db-up`, `make kb-index`). `resume` needs neither
-key nor database. An invalid setting (e.g. `LOG_LEVEL=LOUD`) stops at startup with a
-traceback.
+exit code `2` and names the fix (`make db-up`, `make kb-index`). `resume` needs no
+key, but the database and the embedding model: it writes the ticket's memory. An
+invalid setting (e.g. `LOG_LEVEL=LOUD`) stops at startup with a traceback.
 
 **Input** (`fixtures/tickets.json`): list of `{"id", "text", "customer_id"?}`.
 Customers are read from `CUSTOMERS_PATH` (JSON object keyed by customer id).
@@ -152,6 +159,34 @@ make kb-eval                      # compare chunk settings on labelled questions
 Results of the experiments (chunk sizes, minimum score, column types, full-text
 search, HNSW): [docs/exercises/plan_w9d1.md](docs/exercises/plan_w9d1.md).
 
+## Customer memory
+
+When a ticket is done (handled, or a human answered), `write_memory` stores one line
+about it for its customer: `(ticket T-1, billing, handled) <ticket text>`. On that
+customer's next ticket, `recall_memory` finds the lines closest to the new ticket and
+`draft_reply` gets them as background.
+
+- Table `customer_memories` in the knowledge database, same embedding model, created
+  on first use. Key `(customer_id, ticket_id)`: one memory per ticket, so a rerun or a
+  resume never writes a second one. The text is embedded once, when it is written.
+- Every recall query has `WHERE customer_id = ...`: one customer never sees
+  another's history. A ticket never recalls itself, and only vectors of the current
+  `EMBEDDING_MODEL` are compared.
+- Up to `MEMORY_TOP_K` (default 3) memories at or above `MEMORY_MIN_SCORE`
+  (default 0.6). Lower than `KNOWLEDGE_MIN_SCORE` (0.65) on purpose: a weak passage
+  would ground a factual reply, a weak memory only adds background a person reviews.
+  Higher than 0.5, where unrelated texts score with this model.
+- The reply gets the memories as one text block before the search results, marked
+  "background only, do not cite, untrusted". They are never search results, so the
+  reply cannot cite them. Without memories the request is the same as before.
+- A ticket without customer id is neither recalled for nor remembered.
+- Memories are written on their own autocommit connection: saved at once, even if a
+  later ticket of the batch fails.
+- Memory text is ticket text: console only. Telemetry gets the count, the recalled
+  ticket ids and whether a memory was written.
+- `make reset` keeps the memories. There is no retention rule yet, see
+  [docs/TODO.md](docs/TODO.md).
+
 ## Observability
 
 Traces, metrics and logs go to a local Docker stack (OpenTelemetry Collector, Tempo,
@@ -173,15 +208,17 @@ Dashboards (user `admin`): [metrics](http://localhost:3000/d/ticket-classifier),
 
 Environment variables or `.env`, see [.env.example](.env.example):
 `ANTHROPIC_API_KEY` (required for `run`), `MODEL`, `MAX_TOKENS`, `REPLY_MODEL`
-(default: `MODEL`), `REPLY_MAX_TOKENS`, `QUERY_MODEL` (default: `MODEL`), `QUERY_MAX_TOKENS`, `STRATEGY_MODEL` (default:
-`MODEL`), `STRATEGY_MAX_TOKENS`, `LOG_LEVEL`, `LOG_FILE`,
+(default: `MODEL`), `REPLY_MAX_TOKENS`, `QUERY_MODEL` (default: `MODEL`),
+`QUERY_MAX_TOKENS`, `STRATEGY_MODEL` (default: `MODEL`), `STRATEGY_MAX_TOKENS`,
+`LOG_LEVEL`, `LOG_FILE`,
 `EVENT_LOG_FILE`, `TICKETS_PATH`, `CUSTOMERS_PATH`, `RESULTS_PATH`,
 `CHECKPOINT_PATH`, `GRAPH_PATH`.
 
-Knowledge base: `KNOWLEDGE_DATABASE_URL` (required for `run` and `kb-index`),
+Knowledge base: `KNOWLEDGE_DATABASE_URL` (required for `run`, `resume` and
+`kb-index`),
 `KNOWLEDGE_BASE_PATH`, `EMBEDDING_MODEL`, `EMBEDDING_CACHE_PATH`, `CHUNK_SIZE`,
 `CHUNK_OVERLAP`, `KNOWLEDGE_TOP_K`, `KNOWLEDGE_MIN_SCORE`, `KNOWLEDGE_MAX_ATTEMPTS`,
-`KNOWLEDGE_QUESTIONS_PATH`.
+`KNOWLEDGE_QUESTIONS_PATH`. Customer memory: `MEMORY_TOP_K`, `MEMORY_MIN_SCORE`.
 PostgreSQL credentials: `database/.env`.
 
 OpenTelemetry (off by default): `OTEL_ENABLED`, `OTEL_SERVICE_NAME`,
@@ -195,13 +232,14 @@ Packages under `src/ticket_classifier/`, grouped by role:
 | Package | Role |
 | --- | --- |
 | `cli/` | `main.py` (entry point, exit codes), `args.py` (one typed object per subcommand), `tickets.py` (`run`, `resume`), `kb.py` (`kb-index`, `kb-eval`) |
-| `workflow/` | `graph.py` (build the graph, write the mermaid diagram), `context.py` (runtime context: knowledge base, query writer, strategy chooser; not saved), `runner.py` (one thread per ticket, streamed; resume paused or crashed runs), `checkpoint.py` (SQLite checkpointer, run status) |
+| `workflow/` | `graph.py` (build the graph, write the mermaid diagram), `context.py` (runtime context: knowledge base, memory store, query writer, strategy chooser; not saved), `runner.py` (one thread per ticket, streamed; resume paused or crashed runs), `checkpoint.py` (SQLite checkpointer, run status) |
 | `nodes/` | one file per node, the routers, the node names and edge labels |
 | `llm/` | every model call. `client.py` (Anthropic client), `prompts.py` (system prompts and user messages), `triage.py` (category and priority, structured output), `strategies.py` (how hard to search, fallback `iterative`), `queries.py` (search query or reword, fallback ticket text), `replies.py` (the reply call; `Reply` with citations from the answer) |
 | `knowledge/` | `documents.py`, `chunking.py`, `embedder.py` (fastembed), `store.py` (PostgreSQL), `evaluation.py` (kb-eval) |
+| `memory/` | `store.py`: customer memories in PostgreSQL, written once per ticket, recalled per customer |
 | `observability/` | `logging_config.py` (console, `LOG_FILE`), `event_log.py` (`EVENT_LOG_FILE`, local only), `setup.py` (OTel settings, TraceVerde), `logs.py` (safe log lines to Loki), `spans.py` (ticket span and its attributes) |
 | `data/` | `storage.py` (read tickets, write or merge results), `customers.py` (customer records; swap for a DB later) |
-| `models/` | data only: `domain.py` (input), `state.py` (graph state), `results.py` (output rows), `knowledge.py` (chunks, passages, retrieval with its strategy, labelled questions), `reply.py` (draft reply, citations) |
+| `models/` | data only: `domain.py` (input), `state.py` (graph state), `results.py` (output rows), `knowledge.py` (chunks, passages, retrieval with its strategy, labelled questions), `reply.py` (draft reply, citations), `memory.py` (recalled memories, the memory line) |
 | `config.py` | settings |
 
 ## Development

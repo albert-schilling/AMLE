@@ -95,6 +95,12 @@ this stack; some return nothing until a run produces a match.
 # Tickets per retrieval strategy (direct, retrieve, iterative)
 {resource.service.name="ticket-classifier" && name=~"ticket\\.(run|resume)" && span.knowledge.strategy = "direct"} | select(span.ticket_id, span.knowledge.passages, span.reply.has_sources)
 
+# Tickets that recalled the customer's earlier tickets, and which
+{resource.service.name="ticket-classifier" && name=~"ticket\\.(run|resume)" && span.memory.recalled > 0} | select(span.ticket_id, span.memory.recalled, span.memory.tickets)
+
+# Tickets whose memory was already there (rerun after make reset, or a second process)
+{resource.service.name="ticket-classifier" && name=~"ticket\\.(run|resume)" && span.memory.written = false} | select(span.ticket_id)
+
 # Tickets that needed a reworded search
 {resource.service.name="ticket-classifier" && name=~"ticket\\.(run|resume)" && span.knowledge.attempts > 1} | select(span.ticket_id, span.knowledge.attempts, span.knowledge.retrieval_ok)
 
@@ -262,7 +268,8 @@ flowchart LR
 
   The knowledge base has no spans of its own: only the Anthropic and LangGraph
   instrumentations are on, so the PostgreSQL queries and the embedding model are not
-  traced. Their time is inside the `langgraph.node.retrieve_knowledge` span.
+  traced. Their time is inside the `langgraph.node.retrieve_knowledge` span (and
+  `recall_memory`, `write_memory` for the memory store).
 
 - **Status:** ticket spans have `ticket.status` (`finished`, `paused`, `failed`).
 - **Knowledge:** ticket spans have `knowledge.passages` (count), `knowledge.dropped`
@@ -273,6 +280,9 @@ flowchart LR
   rewords) and `knowledge.retrieval_ok` (the last search passed the minimum score).
   They are read from the saved state, so a reused run has them too. The search
   queries are never exported.
+- **Memory:** ticket spans have `memory.recalled` (count), `memory.tickets` (the
+  recalled tickets' ids, best first) and `memory.written` (false: no customer id, or
+  the memory was there already). Never the memory text.
 - **Reply:** ticket spans have `reply.citations` (count), `reply.sources` (the cited
   passages, in order of first use) and `reply.has_sources`. Never the reply text or
   the quotes.
@@ -367,12 +377,13 @@ The volumes have no size quota on macOS. Docker Desktop's disk image size
 - Spans hold no prompt or answer text; Loki gets no ticket, customer or reviewer
   text.
 - Policy passages reach spans and Loki only as citations and scores, never their text
-  or the query (the ticket text).
+  or the query (the ticket text). Customer memories reach them only as counts and
+  ticket ids: their text is ticket text.
 - The knowledge base is local too: the embedding model runs on this machine
   (Hugging Face telemetry off), and PostgreSQL ([database/](../database/)) is not part
   of this stack and sends nothing.
 - `output/events.jsonl` (`EVENT_LOG_FILE`) has the full graph states, including
-  passages. It stays a local file and is not exported.
+  passages and recalled memories. It stays a local file and is not exported.
 - The app itself still sends ticket and customer data to the Anthropic API: that is
   how it classifies tickets.
 - Grafana and the collector are on the normal network. Grafana may download a missing

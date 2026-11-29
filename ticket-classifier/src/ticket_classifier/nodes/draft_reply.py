@@ -20,7 +20,13 @@ def node_draft_reply(
 
     writer({"event": "drafting reply", "ticket_id": ticket.id, "model": model})
 
-    reply = draft_reply(ticket, state["customer"], state["classification"], passages)
+    reply = draft_reply(
+        ticket,
+        state["customer"],
+        state["classification"],
+        passages,
+        state["recalled"].memories,
+    )
 
     safe_log.info(
         "Ticket %s reply drafted, citations=%d sources=%s",

@@ -82,6 +82,20 @@ def test_resume_returns_2_without_paused_run(resume):
     assert main(["resume", "T-9", "--approve"]) == 2
 
 
+@pytest.mark.parametrize(
+    "error",
+    [
+        KnowledgeDatabaseNotConfiguredError("Set KNOWLEDGE_DATABASE_URL"),
+        psycopg.OperationalError("connection refused"),
+        EmbeddingModelMissingError("Run: make kb-index"),
+    ],
+)
+def test_resume_returns_2_when_the_memory_database_is_not_ready(resume, error):
+    resume.side_effect = error
+
+    assert main(["resume", "T-1", "--approve"]) == 2
+
+
 def test_run_without_api_key_returns_2(run, write_tickets):
     run.side_effect = MissingApiKeyError("ANTHROPIC_API_KEY is not set")
 

@@ -10,6 +10,7 @@ from ticket_classifier.config import get_settings
 from ticket_classifier.knowledge import KnowledgeIndexMissingError
 from ticket_classifier.models import (
     KnowledgePassage,
+    Memory,
     Reply,
     Retrieval,
     RetrievalResult,
@@ -18,6 +19,7 @@ from ticket_classifier.models import (
     TicketClassification,
 )
 from ticket_classifier.workflow.context import (
+    CustomerMemory,
     KnowledgeSearch,
     QueryWriter,
     StrategyChooser,
@@ -107,10 +109,13 @@ def make_context(
     knowledge: KnowledgeSearch,
     write_query: QueryWriter = echo_query,
     choose_strategy: StrategyChooser | None = None,
+    memory: CustomerMemory | None = None,
 ) -> WorkflowContext:
-    """The context a run gets; by default it searches iteratively, as before W9D4."""
+    """The context a run gets; by default it searches iteratively and has an empty
+    memory."""
     return WorkflowContext(
         knowledge=knowledge,
+        memory=memory or FakeMemory(),
         write_query=write_query,
         choose_strategy=choose_strategy or always("iterative"),
     )
@@ -148,6 +153,7 @@ class FakeKnowledge:
         self.by_query = {}
         self.queries = []
         self.index_missing = False
+        self.embedder = KeywordEmbedder()  # handed to the (faked) memory store
 
     def require_index(self) -> int:
         if self.index_missing:
@@ -157,6 +163,38 @@ class FakeKnowledge:
     def search(self, query: str, k: int) -> list[KnowledgePassage]:
         self.queries.append((query, k))
         return self.by_query.get(query, self.passages)[:k]
+
+
+class FakeMemory:
+    """Fake memory store: keeps the writes in a dict. Recall returns all of the
+    customer's other memories, in write order, with score 1.0: no similarity. The
+    real ranking is tested against PostgreSQL."""
+
+    def __init__(self) -> None:
+        self.texts: dict[tuple[str, str], str] = {}  # (customer_id, ticket_id)
+        self.recalls: list[tuple[str, str]] = []  # (customer_id, query)
+
+    def write(self, customer_id: str, ticket_id: str, text: str) -> bool:
+        if (customer_id, ticket_id) in self.texts:
+            return False
+        self.texts[customer_id, ticket_id] = text
+        return True
+
+    def recall(
+        self,
+        customer_id: str,
+        query: str,
+        *,
+        exclude_ticket_id: str,
+        k: int,
+        min_score: float,
+    ) -> tuple[Memory, ...]:
+        self.recalls.append((customer_id, query))
+        return tuple(
+            Memory(ticket_id=ticket_id, text=text, score=1.0)
+            for (owner, ticket_id), text in self.texts.items()
+            if owner == customer_id and ticket_id != exclude_ticket_id
+        )[:k]
 
 
 REPLY_TEXT = "Thanks for reaching out, the team is looking into it."

@@ -5,7 +5,6 @@
 #   frontend (normal):   only the collector and Grafana, which need host ports.
 # Host ports listen on 127.0.0.1 only. Data lives in named volumes and survives
 # restarts; `docker compose down -v` deletes it.
-# Config files are added step by step (see docs/exercises/plan_w8d5.md).
 
 name: ticket-classifier-monitoring
 

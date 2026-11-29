@@ -8,7 +8,7 @@ from typing import Protocol
 
 from langgraph.runtime import Runtime
 
-from ..models import KnowledgePassage, Retrieval, RetrievalStrategy, Ticket
+from ..models import KnowledgePassage, Memory, Retrieval, RetrievalStrategy, Ticket
 
 
 class KnowledgeSearch(Protocol):
@@ -19,10 +19,29 @@ class KnowledgeSearch(Protocol):
     def search(self, query: str, k: int) -> list[KnowledgePassage]: ...
 
 
+class CustomerMemory(Protocol):
+    """What the workflow needs from the memory store; tests use a fake.
+
+    ``memory.MemoryStore`` keeps it in PostgreSQL.
+    """
+
+    def write(self, customer_id: str, ticket_id: str, text: str) -> bool: ...
+
+    def recall(
+        self,
+        customer_id: str,
+        query: str,
+        *,
+        exclude_ticket_id: str,
+        k: int,
+        min_score: float,
+    ) -> tuple[Memory, ...]: ...
+
+
 class QueryWriter(Protocol):
     """Writes the next search query for a ticket; after failed searches, a new one.
 
-    ``queries.write_query`` asks the model; tests use a fake.
+    ``llm.write_query`` asks the model; tests use a fake.
     """
 
     def __call__(self, ticket: Ticket, retrieval: Retrieval) -> str: ...
@@ -31,7 +50,7 @@ class QueryWriter(Protocol):
 class StrategyChooser(Protocol):
     """Decides how hard to search for a ticket.
 
-    ``strategies.choose_strategy`` asks the model; tests use a fake.
+    ``llm.choose_strategy`` asks the model; tests use a fake.
     """
 
     def __call__(self, ticket: Ticket) -> RetrievalStrategy: ...
@@ -40,6 +59,7 @@ class StrategyChooser(Protocol):
 @dataclass(frozen=True)
 class WorkflowContext:
     knowledge: KnowledgeSearch
+    memory: CustomerMemory
     write_query: QueryWriter
     choose_strategy: StrategyChooser
 

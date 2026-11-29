@@ -1,16 +1,17 @@
 # TODO
 
-Open points for the ticket classifier, checked against the code on 2026-11-27. This
+Open points for the ticket classifier, checked against the code on 2026-11-29. This
 file replaces `docs/exercises/todo_w8d5.md` and the TODO lines in `NOTES.md`. Done
 items move to the bottom.
 
 ## Next
 
 - **Reset saved runs.** The state changed (`Retrieval` replaced the four search keys,
-  `search` became `retrieval`, W9D4 added `strategy`). Run `make reset` before the
-  next `make run`.
-- **Demo run of W9D4** with `fixtures/tickets_routing.json` (`plan_w9d4.md` step 11).
-- **Branch and pull request** for the W9D2, W9D3 and W9D4 work.
+  `search` became `retrieval`, W9D4 added `strategy`, W9D5 `recalled` and
+  `memory_written`). Run `make reset` before the next `make run`.
+- **Demo runs** of W9D4 (`fixtures/tickets_routing.json`, `plan_w9d4.md` step 11) and
+  W9D5 (`fixtures/tickets_memory.json`, `plan_w9d5.md` step 11).
+- **Branch and pull request** for the W9D2 to W9D5 work.
 
 ## Reply quality (Phase E of `plan_w9d2.md`)
 
@@ -43,8 +44,18 @@ items move to the bottom.
 - **One question per pause.** A second `interrupt()` in `human_review` would need the
   resume code to answer several questions in order.
 
-- **Memory retention** (after W9D5): customer memories are ticket text, kept forever.
-  Needs a retention rule and a way to delete one customer's memories on request.
+## Customer memory
+
+- **Retention.** Memories are ticket text, kept forever. Needs a retention rule
+  (`created_at` is stored for it, e.g. `MEMORY_RETENTION_DAYS`) and a command that
+  deletes one customer's memories on request.
+- **Does recall help?** Over a mixed run, count how often it finds something and read
+  those replies. Then tune `MEMORY_MIN_SCORE` (0.6 is a reasoned guess, not measured).
+- **Should triage and the reviewer see the history?** A third message about the same
+  refund may deserve a higher priority; `EscalationRequest` could show the recalled
+  tickets. Today only the reply gets them.
+- **Whole ticket text or cut to N characters?** A long ticket makes a long memory line
+  in every later reply prompt.
 
 ## Quality
 
@@ -108,6 +119,8 @@ Refactor:
   turns it into metrics and the dashboard has a cost panel.
 - Retrieval loop with a bound (W9D3) and the review in `review_rag.md`, all items done.
 - W8D5 batch 1 (privacy and crashes) and the safe log check.
+- Customer memory (W9D5): recall after `get_customer`, write before `END`, scoped by
+  customer, written once per ticket, background for the reply.
 - Packages by role: `cli/`, `workflow/`, `llm/`, `observability/`, `data/`.
   `telemetry.py` split into `setup`, `logs`, `spans`; `commands.py` into
   `cli/tickets.py` and `cli/kb.py`; `trace.py` is `observability/event_log.py`,

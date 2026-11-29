@@ -12,6 +12,7 @@ from .knowledge import (
     SearchQuery,
     StrategyChoice,
 )
+from .memory import Memory, Outcome, Recall, memory_text
 from .reply import Citation, Reply
 from .results import ClassifiedTicket, EscalatedTicket, ResolvedTicket, TicketResult
 from .state import (
@@ -38,9 +39,12 @@ __all__ = [
     "EvalQuestion",
     "HumanAnswer",
     "KnowledgePassage",
+    "Memory",
     "NotEscalated",
+    "Outcome",
     "Priority",
     "Product",
+    "Recall",
     "Reply",
     "ResolvedTicket",
     "RetrievalResult",
@@ -55,4 +59,5 @@ __all__ = [
     "TriageState",
     "TriageUpdate",
     "initial_state",
+    "memory_text",
 ]

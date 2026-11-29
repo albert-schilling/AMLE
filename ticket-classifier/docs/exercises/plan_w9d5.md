@@ -21,7 +21,7 @@ get_customer → recall_memory → choose_strategy → (retrieval) → triage �
 | Scope | `WHERE customer_id = %s` in every recall query | That clause is the privacy boundary; tested like one |
 | Own ticket | Recall excludes the current `ticket_id` | A rerun must not recall itself |
 | Model column | `embedding_model` per row; recall only rows of the current model | A model change must not compare vectors of different models |
-| Floor | Setting `MEMORY_MIN_SCORE`, default 0.5, below `KNOWLEDGE_MIN_SCORE` (0.65) | A weak passage grounds a factual reply, so its floor is high; a weak memory only adds background a person reviews, so its floor is low |
+| Floor | Setting `MEMORY_MIN_SCORE`, default 0.6, below `KNOWLEDGE_MIN_SCORE` (0.65) | A weak passage grounds a factual reply, so its floor is high; a weak memory only adds background a person reviews, so its floor is low |
 | Top k | Setting `MEMORY_TOP_K`, default 3 | Like `KNOWLEDGE_TOP_K` |
 | State | `recalled: Recall`, a frozen model holding `memories: tuple[Memory, ...]` | Immutable state; a tuple directly in the state would load back as a list |
 | Write position | After `mark_handled` and `human_review`, before `END` | We draft and never send; a ticket is done when it is handled or a human answered |
@@ -33,14 +33,14 @@ get_customer → recall_memory → choose_strategy → (retrieval) → triage �
 
 ## Part 1: The memory store
 
-1. [ ] Models `Memory` (customer id, ticket id, text, score) and `Recall`; settings
+1. [x] Models `Memory` (customer id, ticket id, text, score) and `Recall`; settings
    `MEMORY_MIN_SCORE` and `MEMORY_TOP_K` in `config.py` and `.env.example`.
-2. [ ] `memory/` package: `MemoryStore` with `write(customer_id, ticket_id, text) ->
+2. [x] `memory/` package: `MemoryStore` with `write(customer_id, ticket_id, text) ->
    bool` and `recall(customer_id, ticket_id, query) -> tuple[Memory, ...]`. The table
    in its own SQL, created like the knowledge tables. Exports in `__init__.py`.
-3. [ ] `format_memories(memories)`: one line per memory, tagged with the ticket, with
+3. [x] `format_memories(memories)`: one line per memory, tagged with the ticket, with
    no citation label. It must not look like `policies_block`.
-4. [ ] Store tests against `knowledge_test` (`postgres` marker, `KeywordEmbedder` from
+4. [x] Store tests against `knowledge_test` (`postgres` marker, `KeywordEmbedder` from
    `tests/helpers.py`):
    - write returns True, then False for the same ticket;
    - recall returns only the given customer's rows, best first, without the
@@ -51,49 +51,67 @@ get_customer → recall_memory → choose_strategy → (retrieval) → triage �
 
 ## Part 2: Two nodes and the reply
 
-5. [ ] `TriageUpdate.recalled: Recall`, started empty in `initial_state`; `Recall` and
+5. [x] `TriageUpdate.recalled: Recall`, started empty in `initial_state`; `Recall` and
    `Memory` in `CHECKPOINT_TYPES`. Needs `make reset` (ask first).
-6. [ ] `WorkflowContext.memory`, a `MemoryStore` protocol; `commands.run` and
+6. [x] `WorkflowContext.memory`, a `MemoryStore` protocol; `commands.run` and
    `commands.resume` open it. Remove the "no context" path in `resume_ticket`.
-7. [ ] Node `recall_memory` after `get_customer`: recalls for the ticket text, writes
+7. [x] Node `recall_memory` after `get_customer`: recalls for the ticket text, writes
    `recalled`, `safe_log` with the count.
-8. [ ] Node `write_memory` after `mark_handled` and `human_review`: composes the line,
+8. [x] Node `write_memory` after `mark_handled` and `human_review`: composes the line,
    calls `write`, logs "written" or "already there". The back-edge stays the only
    cycle.
-9. [ ] `reply_content` gets the memories: the history block only when there are
+9. [x] `reply_content` gets the memories: the history block only when there are
    some. Test that an empty recall gives exactly today's content.
-10. [ ] Span attributes `memory.recalled` (count) and `memory.written`; monitoring
+10. [x] Span attributes `memory.recalled` (count) and `memory.written`; monitoring
     README.
 11. [ ] Demo: `fixtures/tickets_memory.json`, two related tickets from one customer and
     a similar one from another. Run it twice: the second run recalls across processes.
     **Costs money: ask first.**
-12. [ ] Tests, offline, with a `FakeMemory` in the fixture (fresh per test):
+12. [x] Tests, offline, with a `FakeMemory` in the fixture (fresh per test):
     - `recall_memory` records what the store returns; no customer id, no recall;
     - `write_memory` writes once, then reports "already there";
     - end to end: the first ticket's line reaches the second ticket's reply prompt;
       another customer's ticket gets no history block;
     - a resumed ticket writes its memory.
     Fix the earlier tests the new node order breaks; update them, don't delete them.
-13. [ ] `make lint`, `make format`, `make test` (the store touches SQL). README (graph,
+13. [x] `make lint`, `make format`, `make test` (the store touches SQL). README (graph,
     settings, layout), `conventions.md` if a rule is new.
 14. [ ] Branch and pull request. **Ask first.**
 
+## Changes during implementation
+
+- **Floor 0.6, not 0.5.** With `bge-small-en-v1.5` unrelated texts score around 0.5,
+  so 0.5 would let almost every memory through. 0.6 is still below the knowledge
+  floor.
+- **Own autocommit connection** for the store (`open_memory_store`): a memory is saved
+  when it is written, even if a later ticket of the batch fails. The knowledge
+  connection commits only at the end. Tests pass the rolled-back test connection.
+- **`format_memories` is `llm.prompts.customer_history`:** every prompt lives in
+  `llm/`. It also says the history is untrusted user input, like the ticket.
+- **`Memory` has no customer id:** recall is scoped by its query, the model does not
+  need it.
+- **`memory_written` in the state**, so the span gets `memory.written`; spans also get
+  `memory.tickets` (ids only).
+- **`resume` opens the whole context** (knowledge base, memory, model calls) with
+  `cli.tickets.open_workflow_context`, the same as `run`; it returns exit code 2 if
+  the database is not ready.
+
 ## Expected outcome
 
-- [ ] `MemoryStore` reuses the knowledge base's embedder and database; no new vector
+- [x] `MemoryStore` reuses the knowledge base's embedder and database; no new vector
       code.
-- [ ] `write` is idempotent on the ticket (True, then False) and embeds once.
-- [ ] `recall` is scoped to the customer, best first, without sub-floor matches.
-- [ ] `MEMORY_MIN_SCORE` is below `KNOWLEDGE_MIN_SCORE`, and the plan says why.
-- [ ] `format_memories` names the ticket and carries no citation label.
-- [ ] The state has `recalled`, started empty.
-- [ ] `recall_memory` runs right after `get_customer`, `write_memory` right before
+- [x] `write` is idempotent on the ticket (True, then False) and embeds once.
+- [x] `recall` is scoped to the customer, best first, without sub-floor matches.
+- [x] `MEMORY_MIN_SCORE` is below `KNOWLEDGE_MIN_SCORE`, and the plan says why.
+- [x] `format_memories` names the ticket and carries no citation label.
+- [x] The state has `recalled`, started empty.
+- [x] `recall_memory` runs right after `get_customer`, `write_memory` right before
       `END`; both get the store through the context.
-- [ ] The reply gets the memories as a separate block; an empty recall changes
+- [x] The reply gets the memories as a separate block; an empty recall changes
       nothing.
-- [ ] Exactly one cycle: `critique_retrieval → formulate_query`.
+- [x] Exactly one cycle: `critique_retrieval → formulate_query`.
 - [ ] The demo shows continuity (same customer) and scope (other customer).
-- [ ] Offline tests plus store tests; earlier tests updated, not deleted.
+- [x] Offline tests plus store tests; earlier tests updated, not deleted.
 - [ ] Work on a branch with an open pull request.
 
 ## Detours: exercise parts that should not stay

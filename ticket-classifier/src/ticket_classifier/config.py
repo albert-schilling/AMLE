@@ -49,18 +49,25 @@ class Settings(BaseSettings):
     # Not fastembed's default (the temp dir), so the model is downloaded only once.
     embedding_cache_path: Path = Path("output/fastembed")
     chunk_size: int = Field(default=60, gt=0)  # words per chunk
-    # Words shared by neighboring chunks. 60/20 from make kb-eval, see plan_w9d1.md.
+    # Words shared by neighboring chunks. 60/20 scored best in make kb-eval.
     chunk_overlap: int = Field(default=20, ge=0)
     knowledge_top_k: int = Field(default=3, gt=0)  # passages per ticket
     # Passages below this cosine similarity are left out of prompt and reply. 0.65
     # from make kb-eval: keeps the answers found, leaves 7 of 8 unanswerable
-    # questions without a passage. See plan_w9d2.md, step 3.
+    # questions without a passage.
     knowledge_min_score: float = Field(default=0.65, ge=-1, le=1)
     # Searches per ticket: the first query, then rewords while no passage passes
     # knowledge_min_score. Bounds the retrieval loop.
     knowledge_max_attempts: int = Field(default=3, ge=1)
     # Labelled questions for make kb-eval; outside the knowledge base, never indexed.
     knowledge_questions_path: Path = Path("data/eval/knowledge_questions.json")
+
+    # Customer memory: one line per finished ticket, in the knowledge database.
+    memory_top_k: int = Field(default=3, gt=0)  # earlier tickets per ticket
+    # Below KNOWLEDGE_MIN_SCORE on purpose: a weak passage would ground a factual
+    # reply, a weak memory only adds background that a person reviews. Above 0.5,
+    # where unrelated texts score with this embedding model.
+    memory_min_score: float = Field(default=0.6, ge=-1, le=1)
 
     @model_validator(mode="after")
     def overlap_smaller_than_chunk(self) -> Self:

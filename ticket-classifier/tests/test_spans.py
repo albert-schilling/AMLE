@@ -134,6 +134,19 @@ def test_ticket_span_has_strategy_search_attempts_and_verdict(
     assert span.attributes["knowledge.retrieval_ok"] is False
 
 
+def test_ticket_span_has_recalled_tickets_and_memory_written(
+    model, memory, write_tickets, finished_spans
+):
+    memory.write("1001", "T-0", "earlier ticket")
+    tickets = [{"id": "T-1", "customer_id": "1001", "text": "x"}]
+    main(["run", str(write_tickets(tickets))])
+
+    (span,) = by_name(finished_spans(), "ticket.run")
+    assert span.attributes["memory.recalled"] == 1
+    assert span.attributes["memory.tickets"] == ("T-0",)
+    assert span.attributes["memory.written"] is True
+
+
 def test_ticket_span_without_passages_has_no_top_score(
     model, knowledge, write_tickets, finished_spans
 ):
@@ -245,8 +258,15 @@ def test_only_a_run_without_work_is_marked_reused(model, write_tickets, finished
 
 
 def test_spans_hold_no_ticket_customer_policy_query_or_reply_text(
-    model, knowledge, reply_api, write_tickets, finished_spans, private_query_writer
+    model,
+    knowledge,
+    memory,
+    reply_api,
+    write_tickets,
+    finished_spans,
+    private_query_writer,
 ):
+    memory.write("1001", "T-0", "private memory text")
     knowledge.passages = [PRIVATE_PASSAGE]
     reply_api.return_value = reply_message(
         {"text": "private reply text", "cited": [(0, "private policy text")]}
@@ -263,7 +283,9 @@ def test_spans_hold_no_ticket_customer_policy_query_or_reply_text(
     main(["resume", "T-1", "--approve", "--note", "private reviewer note"])
 
     exported = " ".join(span.to_json() for span in finished_spans())
+    assert "T-0" in exported  # the recalled ticket's id is safe
     private_texts = (
+        "private memory",
         "private urgent",
         "private broken",
         "private reviewer",

@@ -28,6 +28,15 @@
     "plan": "pro",
     "account_age_days": 900,
     "past_refunds_90d": 0
+  },
+  "1004": {
+    "id": "1004",
+    "first_name": "Erin",
+    "last_name": "Davis",
+    "email": "erin@example.com",
+    "products": ["Pip"],
+    "plan": "free",
+    "account_age_days": 210,
+    "past_refunds_90d": 4
   }
 }
-

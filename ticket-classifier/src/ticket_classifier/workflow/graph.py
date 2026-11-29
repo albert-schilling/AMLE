@@ -13,8 +13,10 @@ from ..nodes import (
     node_get_customer,
     node_human_review,
     node_mark_handled,
+    node_recall_memory,
     node_retrieve_knowledge,
     node_triage,
+    node_write_memory,
     route_after_critique,
     route_by_priority,
     route_by_strategy,
@@ -29,11 +31,13 @@ from ..nodes.names import (
     HUMAN_REVIEW,
     ITERATIVE,
     MARK_HANDLED,
+    RECALL_MEMORY,
     REFORMULATE,
     RETRIEVAL_DONE,
     RETRIEVE,
     RETRIEVE_KNOWLEDGE,
     TRIAGE,
+    WRITE_MEMORY,
 )
 from .context import WorkflowContext
 
@@ -46,11 +50,12 @@ def build_workflow(
 ) -> Workflow:
     """Wire the nodes and compile. A checkpointer makes the runs resumable.
 
-    Runs that reach the knowledge search need a ``WorkflowContext``.
+    Every run needs a ``WorkflowContext``: memory, knowledge base, model calls.
     """
     builder = StateGraph(TriageState, context_schema=WorkflowContext)
 
     builder.add_node(GET_CUSTOMER, node_get_customer)
+    builder.add_node(RECALL_MEMORY, node_recall_memory)
     builder.add_node(CHOOSE_STRATEGY, node_choose_strategy)
     builder.add_node(FORMULATE_QUERY, node_formulate_query)
     builder.add_node(RETRIEVE_KNOWLEDGE, node_retrieve_knowledge)
@@ -59,9 +64,12 @@ def build_workflow(
     builder.add_node(DRAFT_REPLY, node_draft_reply)
     builder.add_node(HUMAN_REVIEW, node_human_review)
     builder.add_node(MARK_HANDLED, node_mark_handled)
+    builder.add_node(WRITE_MEMORY, node_write_memory)
 
     builder.add_edge(START, GET_CUSTOMER)
-    builder.add_edge(GET_CUSTOMER, CHOOSE_STRATEGY)
+    # Memory brackets the run: recalled before anything is drafted, written last.
+    builder.add_edge(GET_CUSTOMER, RECALL_MEMORY)
+    builder.add_edge(RECALL_MEMORY, CHOOSE_STRATEGY)
     # How hard to search: direct skips the search, both others start it.
     builder.add_conditional_edges(
         CHOOSE_STRATEGY,
@@ -78,8 +86,10 @@ def build_workflow(
     )
     builder.add_edge(TRIAGE, DRAFT_REPLY)
     builder.add_conditional_edges(DRAFT_REPLY, route_by_priority)
-    builder.add_edge(HUMAN_REVIEW, END)
-    builder.add_edge(MARK_HANDLED, END)
+    # A ticket is done once it is handled or a human answered: then remember it.
+    builder.add_edge(HUMAN_REVIEW, WRITE_MEMORY)
+    builder.add_edge(MARK_HANDLED, WRITE_MEMORY)
+    builder.add_edge(WRITE_MEMORY, END)
 
     return builder.compile(checkpointer=checkpointer)
 

@@ -115,16 +115,16 @@ def test_resume_finishes_with_the_answer(
     model.outcomes["urgent"] = HIGH
     run_ticket(workflow, workflow_context, make_ticket(id="T-1", text="urgent"))
 
-    result = resume_ticket(workflow, "T-1", answer)
+    result = resume_ticket(workflow, workflow_context, "T-1", answer)
 
     assert to_classified_ticket(result) == expected
     assert workflow.get_state(thread_config("T-1")).next == ()
     assert model.call_count == 1  # triage did not run again
 
 
-def test_resume_without_paused_run_raises(model, workflow):
+def test_resume_without_paused_run_raises(workflow_context, model, workflow):
     with pytest.raises(NotPausedError, match="T-9"):
-        resume_ticket(workflow, "T-9", {"approved": True, "note": ""})
+        resume_ticket(workflow, workflow_context, "T-9", {"approved": True, "note": ""})
 
 
 def test_finished_ticket_returns_saved_result_without_running(

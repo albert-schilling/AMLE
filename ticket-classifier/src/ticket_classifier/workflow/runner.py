@@ -105,7 +105,7 @@ def run_ticket(
 
 
 def resume_ticket(
-    workflow: Workflow, ticket_id: str, answer: HumanAnswer
+    workflow: Workflow, context: WorkflowContext, ticket_id: str, answer: HumanAnswer
 ) -> TriageState | None:
     """Answer a paused run; ``answer`` becomes the return value of ``interrupt()``.
 
@@ -119,15 +119,14 @@ def resume_ticket(
     safe_log.info("Resuming ticket %s", ticket_id)
     logger.info("Ticket %s resume answer: %r", ticket_id, answer)
 
-    # No context: a paused run waits at human_review, past the knowledge search.
-    return run_thread(workflow, Command(resume=answer), ticket_id, context=None)
+    return run_thread(workflow, Command(resume=answer), ticket_id, context)
 
 
 def run_thread(
     workflow: Workflow,
     run_input: TriageState | Command[str] | None,
     ticket_id: str,
-    context: WorkflowContext | None,
+    context: WorkflowContext,
 ) -> TriageState | None:
     """Every run goes through here: stream it, log and trace each node update.
 

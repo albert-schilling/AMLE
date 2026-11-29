@@ -5,7 +5,7 @@ import those directly.
 """
 
 from .documents import NoDocumentsError, load_documents
-from .embedder import EmbeddingModelMissingError
+from .embedder import Embedder, EmbeddingModelMissingError
 from .evaluation import (
     ChunkSettingResult,
     KnowledgeEvaluation,
@@ -18,6 +18,7 @@ from .evaluation import (
     thresholds_table,
 )
 from .store import (
+    EMBEDDING_DIMENSIONS,
     BuildResult,
     KnowledgeDatabaseNotConfiguredError,
     KnowledgeIndexMissingError,
@@ -25,8 +26,10 @@ from .store import (
 )
 
 __all__ = [
+    "EMBEDDING_DIMENSIONS",
     "BuildResult",
     "ChunkSettingResult",
+    "Embedder",
     "EmbeddingModelMissingError",
     "KnowledgeDatabaseNotConfiguredError",
     "KnowledgeEvaluation",
