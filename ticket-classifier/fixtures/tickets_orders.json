@@ -1,0 +1,17 @@
+[
+  {
+    "id": "T-6001",
+    "customer_id": "1001",
+    "text": "Where is my order ORD-1042? It should have arrived by now."
+  },
+  {
+    "id": "T-6002",
+    "customer_id": "1002",
+    "text": "My order ORD-7777 never showed up. Can you check what happened?"
+  },
+  {
+    "id": "T-6003",
+    "customer_id": "1003",
+    "text": "How long do refunds take after I send something back?"
+  }
+]

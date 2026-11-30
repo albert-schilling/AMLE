@@ -4,7 +4,7 @@ from helpers import LOW, REFUND_PASSAGE, retrieved
 from ticket_classifier.config import get_settings
 from ticket_classifier.llm import TriageError
 from ticket_classifier.llm.prompts import SYSTEM_PROMPT
-from ticket_classifier.models import TicketClassification, initial_state
+from ticket_classifier.models import TicketClassification, ToolUse, initial_state
 from ticket_classifier.nodes import node_triage
 from ticket_classifier.nodes.names import TRIAGE
 from ticket_classifier.workflow.graph import build_workflow
@@ -15,6 +15,7 @@ def test_calls_the_model_with_prompt_and_schema(model, make_ticket):
         {
             "ticket": make_ticket(text="My card was charged twice"),
             "customer": None,
+            "tool_use": ToolUse(),
             "retrieval": retrieved(),
         }
     )
@@ -35,6 +36,7 @@ def test_no_parsed_output_raises(model, make_ticket):
             {
                 "ticket": make_ticket(id="T-1"),
                 "customer": None,
+                "tool_use": ToolUse(),
                 "retrieval": retrieved(),
             }
         )
@@ -67,6 +69,7 @@ def test_retrieved_passages_reach_the_prompt(model, make_ticket):
         {
             "ticket": make_ticket(),
             "customer": None,
+            "tool_use": ToolUse(),
             "retrieval": retrieved(REFUND_PASSAGE),
         }
     )

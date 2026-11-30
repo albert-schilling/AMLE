@@ -10,6 +10,7 @@ from ..llm import choose_strategy, write_query
 from ..memory import open_memory_store
 from ..models import ClassifiedTicket, HumanAnswer, Ticket
 from ..observability import get_loggers, ticket_span
+from ..tools import open_mcp_tools
 from ..workflow.checkpoint import open_checkpointer
 from ..workflow.context import WorkflowContext
 from ..workflow.graph import build_workflow, write_mermaid
@@ -26,17 +27,23 @@ class MissingApiKeyError(RuntimeError):
 def open_workflow_context(
     settings: Settings, *, require_index: bool
 ) -> Generator[WorkflowContext]:
-    """Knowledge base, memory store and model calls for a run, open while it lasts.
+    """Knowledge base, memory store, tools and model calls for a run, open while
+    it lasts.
 
-    Both stores share the database and the embedding model.
+    Both stores share the database and the embedding model. The MCP server, if
+    configured, is started once here.
     """
     with open_knowledge_base(settings) as knowledge:
         if require_index:
             knowledge.require_index()
-        with open_memory_store(settings, knowledge.embedder) as memory:
+        with (
+            open_memory_store(settings, knowledge.embedder) as memory,
+            open_mcp_tools(settings) as tools,
+        ):
             yield WorkflowContext(
                 knowledge=knowledge,
                 memory=memory,
+                tools=tools,
                 write_query=write_query,
                 choose_strategy=choose_strategy,
             )
@@ -47,7 +54,8 @@ def run(tickets: list[Ticket], settings: Settings) -> BatchResult:
 
     Fails before the first ticket, so no API call is made, if the API key is not set
     (``MissingApiKeyError``) or the knowledge base is not ready: database not set or
-    down, model not downloaded, index not built.
+    down, model not downloaded, index not built, or the configured MCP server does
+    not start (``ToolServerUnavailableError``).
     """
     if settings.anthropic_api_key is None:
         raise MissingApiKeyError("ANTHROPIC_API_KEY is not set; run needs it")

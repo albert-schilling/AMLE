@@ -1,5 +1,5 @@
 import pytest
-from helpers import HIGH, REFUND_PASSAGE, reply_message
+from helpers import HIGH, REFUND_PASSAGE, done, reply_message, tool_turn
 from pydantic import ValidationError
 
 from ticket_classifier.cli import main
@@ -147,6 +147,23 @@ def test_ticket_span_has_recalled_tickets_and_memory_written(
     assert span.attributes["memory.written"] is True
 
 
+def test_ticket_span_has_the_tool_calls(
+    model, tools, tool_api, write_tickets, finished_spans
+):
+    tools.answers["get_order_status"] = {"found": True}
+    tools.answers["track_parcel"] = "Timed out"
+    tool_api.side_effect = [
+        tool_turn(("get_order_status", {"order_id": "A"}), ("track_parcel", {})),
+        done(),
+    ]
+    main(["run", str(write_tickets([{"id": "T-1", "text": "x"}]))])
+
+    (span,) = by_name(finished_spans(), "ticket.run")
+    assert span.attributes["tools.calls"] == 2
+    assert span.attributes["tools.names"] == ("get_order_status", "track_parcel")
+    assert span.attributes["tools.errors"] == 1
+
+
 def test_ticket_span_without_passages_has_no_top_score(
     model, knowledge, write_tickets, finished_spans
 ):
@@ -261,12 +278,19 @@ def test_spans_hold_no_ticket_customer_policy_query_or_reply_text(
     model,
     knowledge,
     memory,
+    tools,
+    tool_api,
     reply_api,
     write_tickets,
     finished_spans,
     private_query_writer,
 ):
     memory.write("1001", "T-0", "private memory text")
+    tools.answers["get_order_status"] = {"status": "private order status"}
+    tool_api.side_effect = [
+        tool_turn(("get_order_status", {"order_id": "private order id"})),
+        done(),
+    ] * 2
     knowledge.passages = [PRIVATE_PASSAGE]
     reply_api.return_value = reply_message(
         {"text": "private reply text", "cited": [(0, "private policy text")]}
@@ -284,7 +308,9 @@ def test_spans_hold_no_ticket_customer_policy_query_or_reply_text(
 
     exported = " ".join(span.to_json() for span in finished_spans())
     assert "T-0" in exported  # the recalled ticket's id is safe
+    assert "get_order_status" in exported  # the tool's name is safe
     private_texts = (
+        "private order",
         "private memory",
         "private urgent",
         "private broken",

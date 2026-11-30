@@ -8,6 +8,7 @@ from .domain import Customer, Ticket, TicketClassification
 from .knowledge import KnowledgePassage, Retrieval
 from .memory import Recall
 from .reply import Reply
+from .tools import ToolUse
 
 
 class NotEscalated(BaseModel):
@@ -30,6 +31,9 @@ class TriageUpdate(TypedDict, total=False):
 
     recalled: Recall
     """The customer's earlier tickets that fit this one: background for the reply."""
+
+    tool_use: ToolUse
+    """Data looked up with tools from connected services, for triage and the reply."""
 
     retrieval: Retrieval
     """Queries, latest result and verdict."""
@@ -55,8 +59,11 @@ class TriageState(TriageUpdate):
 
 
 def initial_state(ticket: Ticket) -> TriageState:
-    """What a new run starts with: the ticket, nothing recalled, no query yet."""
-    return TriageState(ticket=ticket, recalled=Recall(), retrieval=Retrieval())
+    """What a new run starts with: the ticket, nothing recalled or looked up, no
+    query yet."""
+    return TriageState(
+        ticket=ticket, recalled=Recall(), tool_use=ToolUse(), retrieval=Retrieval()
+    )
 
 
 class EscalationRequest(TypedDict):

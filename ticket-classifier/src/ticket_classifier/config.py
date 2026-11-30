@@ -18,6 +18,14 @@ class Settings(BaseSettings):
     query_max_tokens: int = Field(default=200, gt=0)  # a few keywords
     strategy_model: str | None = None  # model for choose_strategy; None: MODEL
     strategy_max_tokens: int = Field(default=50, gt=0)  # one label as JSON
+    # Tools from an MCP server, e.g. order status. No command: no tools, no tool call.
+    mcp_server_command: str | None = None  # e.g. python
+    # JSON list in .env, e.g. ["services/order_status_server.py"]
+    mcp_server_args: list[str] = []
+    tool_model: str | None = None  # model that decides on tool calls; None: MODEL
+    tool_max_tokens: int = Field(default=500, gt=0)  # tool calls, no prose
+    tool_max_calls: int = Field(default=3, ge=1)  # tool calls per ticket, all rounds
+    tool_timeout_seconds: float = Field(default=10, gt=0)  # per tool call
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_file: Path | None = None  # also write the logs to this file, if set
     event_log_file: Path = Path("output/events.jsonl")  # one JSON line per event

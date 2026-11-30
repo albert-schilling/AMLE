@@ -4,19 +4,23 @@ Classifies support tickets into a category (`billing`, `technical`, `account`, `
 and a priority (`low`, `medium`, `high`) with Claude, as a LangGraph workflow:
 
 ```
-START → get_customer → recall_memory → choose_strategy ─ direct ───────────────────────────────────────────────────────────────────┐
-                                              │                                                                                    ▼
-                                              └ retrieve, iterative → formulate_query → retrieve_knowledge → critique_retrieval → triage → draft_reply → high priority? → human_review ─┬→ write_memory → END
-                                                                            ▲                                       │                                       else → mark_handled ─┘
-                                                                            └──── weak, iterative, attempts left ───┘
+START → get_customer → recall_memory → use_tools → choose_strategy ─ direct ───────────────────────────────────────────────────────────────────┐
+                                                          │                                                                                    ▼
+                                                          └ retrieve, iterative → formulate_query → retrieve_knowledge → critique_retrieval → triage → draft_reply → high priority? → human_review ─┬→ write_memory → END
+                                                                                        ▲                                       │                                       else → mark_handled ─┘
+                                                                                        └──── weak, iterative, attempts left ───┘
 ```
 
-Diagrams of the workflow, the search, the customer memory and a ticket's run:
+Diagrams of the workflow, the search, the customer memory, the tool calls and a
+ticket's run:
 [docs/workflow.md](docs/workflow.md).
 
 - `get_customer` reads the customer from `CUSTOMERS_PATH` (if the ticket has an id).
 - `recall_memory` recalls the customer's earlier tickets that fit this one (see
   [Customer memory](#customer-memory)). `draft_reply` gets them as background.
+- `use_tools` lets Claude call tools of a connected MCP server, e.g. an order's
+  status (see [Tools](#tools-mcp)). Triage and the reply get the results. No server
+  configured: no tools, no call.
 - `choose_strategy` asks Claude how hard to search: `direct` (the ticket asks
   nothing a policy answers, e.g. a thank-you) skips the search, `retrieve` (one
   clear policy question) searches once, `iterative` searches with rewords. No usable
@@ -63,12 +67,15 @@ uv run python -m ticket_classifier run   # same program, without the console scr
 
 Calls the Anthropic API and may incur charges: per ticket one strategy call, zero
 (`direct`), one (`retrieve`) or up to `KNOWLEDGE_MAX_ATTEMPTS` (`iterative`) query
-calls, one triage call and one reply call. Memory makes no model call.
+calls, one triage call and one reply call. With an MCP server configured, one tool
+call more, plus one per round of tool calls. Memory makes no model call.
 `fixtures/tickets_agentic.json` shows the search loop: a venting ticket that needs a
 better query, and a question the policies do not cover.
 `fixtures/tickets_routing.json` has one ticket per strategy.
 `fixtures/tickets_memory.json` has two related tickets of one customer and the same
 words from another: the second recalls the first, the third recalls nothing.
+`fixtures/tickets_orders.json` needs the order server (see [Tools](#tools-mcp)): an
+order on its way, an unknown order, and a ticket that needs no tool.
 
 ### Human review of high-priority tickets
 
@@ -101,7 +108,8 @@ While a run works, nodes emit progress events (e.g. `calling model`), logged as
 
 Exit code: `0` every ticket got a result or is paused for a human, `1` some tickets
 failed (the rest are still saved), `2` input could not be loaded, the knowledge base
-is not ready, or the ticket to resume has no paused run.
+is not ready, the configured MCP server does not start, or the ticket to resume has
+no paused run.
 
 `run` checks before the first ticket, so no API call is spent: `ANTHROPIC_API_KEY`
 set, database reachable, model downloaded, index built. Each missing piece stops with
@@ -187,6 +195,34 @@ customer's next ticket, `recall_memory` finds the lines closest to the new ticke
 - `make reset` keeps the memories. There is no retention rule yet, see
   [docs/TODO.md](docs/TODO.md).
 
+## Tools (MCP)
+
+`use_tools` offers Claude the tools of one MCP server and runs the ones it calls.
+The server is a separate program; the classifier reaches it only over the Model
+Context Protocol, as it would a server of another team.
+`services/order_status_server.py` is a stand-in for an order system: one tool,
+`get_order_status(order_id)`, reading `fixtures/orders.json`.
+
+```sh
+# in .env
+MCP_SERVER_COMMAND=python
+MCP_SERVER_ARGS=["services/order_status_server.py"]
+```
+
+- The server is started once per command over stdio, with only a safe environment
+  (`PATH`, `HOME`, ...): it never sees the API key. It does not start: exit code 2
+  before the first ticket.
+- The server's tools are offered as they are: MCP's `inputSchema` is the API's
+  `input_schema`. The tool's type hints are its schema.
+- Claude calls zero or more tools, at most `TOOL_MAX_CALLS` (default 3) per ticket,
+  each with `TOOL_TIMEOUT_SECONDS` (default 10). "Not found" is a result
+  (`found: false`). A raised tool, an unknown tool or a timeout is an error: Claude
+  sees it, the ticket goes on without the data.
+- Triage and the reply get the results in a `<tool_results>` block: data that may be
+  stated, never instructions. Without tool calls the requests are unchanged.
+- Arguments and results (order ids, tracking numbers) stay on the console and in the
+  event log. Telemetry gets tool names, the number of calls and of errors.
+
 ## Observability
 
 Traces, metrics and logs go to a local Docker stack (OpenTelemetry Collector, Tempo,
@@ -218,7 +254,9 @@ Knowledge base: `KNOWLEDGE_DATABASE_URL` (required for `run`, `resume` and
 `kb-index`),
 `KNOWLEDGE_BASE_PATH`, `EMBEDDING_MODEL`, `EMBEDDING_CACHE_PATH`, `CHUNK_SIZE`,
 `CHUNK_OVERLAP`, `KNOWLEDGE_TOP_K`, `KNOWLEDGE_MIN_SCORE`, `KNOWLEDGE_MAX_ATTEMPTS`,
-`KNOWLEDGE_QUESTIONS_PATH`. Customer memory: `MEMORY_TOP_K`, `MEMORY_MIN_SCORE`.
+`KNOWLEDGE_QUESTIONS_PATH`. Customer memory: `MEMORY_TOP_K`, `MEMORY_MIN_SCORE`. Tools:
+`MCP_SERVER_COMMAND`, `MCP_SERVER_ARGS` (JSON list), `TOOL_MODEL` (default: `MODEL`),
+`TOOL_MAX_TOKENS`, `TOOL_MAX_CALLS`, `TOOL_TIMEOUT_SECONDS`.
 PostgreSQL credentials: `database/.env`.
 
 OpenTelemetry (off by default): `OTEL_ENABLED`, `OTEL_SERVICE_NAME`,
@@ -232,15 +270,18 @@ Packages under `src/ticket_classifier/`, grouped by role:
 | Package | Role |
 | --- | --- |
 | `cli/` | `main.py` (entry point, exit codes), `args.py` (one typed object per subcommand), `tickets.py` (`run`, `resume`), `kb.py` (`kb-index`, `kb-eval`) |
-| `workflow/` | `graph.py` (build the graph, write the mermaid diagram), `context.py` (runtime context: knowledge base, memory store, query writer, strategy chooser; not saved), `runner.py` (one thread per ticket, streamed; resume paused or crashed runs), `checkpoint.py` (SQLite checkpointer, run status) |
+| `workflow/` | `graph.py` (build the graph, write the mermaid diagram), `context.py` (runtime context: knowledge base, memory store, tools, query writer, strategy chooser; not saved), `runner.py` (one thread per ticket, streamed; resume paused or crashed runs), `checkpoint.py` (SQLite checkpointer, run status) |
 | `nodes/` | one file per node, the routers, the node names and edge labels |
-| `llm/` | every model call. `client.py` (Anthropic client), `prompts.py` (system prompts and user messages), `triage.py` (category and priority, structured output), `strategies.py` (how hard to search, fallback `iterative`), `queries.py` (search query or reword, fallback ticket text), `replies.py` (the reply call; `Reply` with citations from the answer) |
+| `llm/` | every model call. `client.py` (Anthropic client), `prompts.py` (system prompts and user messages), `tool_use.py` (the tool calls for a ticket, bounded), `triage.py` (category and priority, structured output), `strategies.py` (how hard to search, fallback `iterative`), `queries.py` (search query or reword, fallback ticket text), `replies.py` (the reply call; `Reply` with citations from the answer) |
 | `knowledge/` | `documents.py`, `chunking.py`, `embedder.py` (fastembed), `store.py` (PostgreSQL), `evaluation.py` (kb-eval) |
+| `tools/` | `mcp_client.py`: one MCP session per command, the server's tools in Anthropic shape, calls and their errors as data |
 | `memory/` | `store.py`: customer memories in PostgreSQL, written once per ticket, recalled per customer |
 | `observability/` | `logging_config.py` (console, `LOG_FILE`), `event_log.py` (`EVENT_LOG_FILE`, local only), `setup.py` (OTel settings, TraceVerde), `logs.py` (safe log lines to Loki), `spans.py` (ticket span and its attributes) |
 | `data/` | `storage.py` (read tickets, write or merge results), `customers.py` (customer records; swap for a DB later) |
-| `models/` | data only: `domain.py` (input), `state.py` (graph state), `results.py` (output rows), `knowledge.py` (chunks, passages, retrieval with its strategy, labelled questions), `reply.py` (draft reply, citations), `memory.py` (recalled memories, the memory line) |
+| `models/` | data only: `domain.py` (input), `state.py` (graph state), `results.py` (output rows), `knowledge.py` (chunks, passages, retrieval with its strategy, labelled questions), `reply.py` (draft reply, citations), `memory.py` (recalled memories, the memory line), `tools.py` (tool calls and their results) |
 | `config.py` | settings |
+
+Outside the package: `services/order_status_server.py`, the stand-in MCP server.
 
 ## Development
 

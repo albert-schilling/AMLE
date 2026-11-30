@@ -6,6 +6,7 @@ from typing import Final
 # Final: type checkers see each name as its Literal, e.g. for route_by_priority.
 GET_CUSTOMER: Final = "get_customer"
 RECALL_MEMORY: Final = "recall_memory"
+USE_TOOLS: Final = "use_tools"
 CHOOSE_STRATEGY: Final = "choose_strategy"
 FORMULATE_QUERY: Final = "formulate_query"
 RETRIEVE_KNOWLEDGE: Final = "retrieve_knowledge"

@@ -3,11 +3,13 @@
 from collections.abc import Sequence
 
 import numpy as np
-from anthropic.types import Message
+from anthropic.types import Message, ToolParam
 from langgraph.runtime import Runtime
+from pydantic import JsonValue
 
 from ticket_classifier.config import get_settings
 from ticket_classifier.knowledge import KnowledgeIndexMissingError
+from ticket_classifier.llm import ToolProvider
 from ticket_classifier.models import (
     KnowledgePassage,
     Memory,
@@ -17,7 +19,9 @@ from ticket_classifier.models import (
     RetrievalStrategy,
     Ticket,
     TicketClassification,
+    ToolCall,
 )
+from ticket_classifier.tools import NoTools
 from ticket_classifier.workflow.context import (
     CustomerMemory,
     KnowledgeSearch,
@@ -110,12 +114,14 @@ def make_context(
     write_query: QueryWriter = echo_query,
     choose_strategy: StrategyChooser | None = None,
     memory: CustomerMemory | None = None,
+    tools: ToolProvider | None = None,
 ) -> WorkflowContext:
-    """The context a run gets; by default it searches iteratively and has an empty
-    memory."""
+    """The context a run gets; by default it searches iteratively, has an empty
+    memory and no tools."""
     return WorkflowContext(
         knowledge=knowledge,
         memory=memory or FakeMemory(),
+        tools=tools or NoTools(),
         write_query=write_query,
         choose_strategy=choose_strategy or always("iterative"),
     )
@@ -195,6 +201,66 @@ class FakeMemory:
             for (owner, ticket_id), text in self.texts.items()
             if owner == customer_id and ticket_id != exclude_ticket_id
         )[:k]
+
+
+class FakeTools:
+    """Fake tool provider: one answer per tool name, a result dict or an error
+    string; records the calls. A name it does not know is an error, as on a server."""
+
+    def __init__(self, **answers: dict[str, JsonValue] | str) -> None:
+        self.answers = answers
+        self.calls: list[tuple[str, dict[str, JsonValue]]] = []
+
+    def schemas(self) -> list[ToolParam]:
+        return [
+            {
+                "name": name,
+                "description": f"{name} tool",
+                "input_schema": {"type": "object"},
+            }
+            for name in self.answers
+        ]
+
+    def call(self, name: str, arguments: dict[str, JsonValue]) -> ToolCall:
+        self.calls.append((name, arguments))
+        answer = self.answers.get(name, f"Unknown tool: {name}")
+        if isinstance(answer, str):
+            return ToolCall(name=name, arguments=arguments, error=answer)
+        return ToolCall(name=name, arguments=arguments, result=answer)
+
+
+def tool_turn(*calls: tuple[str, dict], stop_reason: str = "tool_use") -> Message:
+    """A model answer asking for tools: (name, input) per call, ids toolu_0, ..."""
+    return Message.model_validate(
+        {
+            "id": "msg_test",
+            "type": "message",
+            "role": "assistant",
+            "model": "test",
+            "content": [
+                {"type": "tool_use", "id": f"toolu_{n}", "name": name, "input": args}
+                for n, (name, args) in enumerate(calls)
+            ],
+            "stop_reason": stop_reason,
+            "stop_sequence": None,
+            "usage": {"input_tokens": 1, "output_tokens": 1},
+        }
+    )
+
+
+def done() -> Message:
+    return Message.model_validate(
+        {
+            "id": "msg_done",
+            "type": "message",
+            "role": "assistant",
+            "model": "test",
+            "content": [{"type": "text", "text": "done"}],
+            "stop_reason": "end_turn",
+            "stop_sequence": None,
+            "usage": {"input_tokens": 1, "output_tokens": 1},
+        }
+    )
 
 
 REPLY_TEXT = "Thanks for reaching out, the team is looking into it."

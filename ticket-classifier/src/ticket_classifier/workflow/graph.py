@@ -16,6 +16,7 @@ from ..nodes import (
     node_recall_memory,
     node_retrieve_knowledge,
     node_triage,
+    node_use_tools,
     node_write_memory,
     route_after_critique,
     route_by_priority,
@@ -37,6 +38,7 @@ from ..nodes.names import (
     RETRIEVE,
     RETRIEVE_KNOWLEDGE,
     TRIAGE,
+    USE_TOOLS,
     WRITE_MEMORY,
 )
 from .context import WorkflowContext
@@ -50,12 +52,14 @@ def build_workflow(
 ) -> Workflow:
     """Wire the nodes and compile. A checkpointer makes the runs resumable.
 
-    Every run needs a ``WorkflowContext``: memory, knowledge base, model calls.
+    Every run needs a ``WorkflowContext``: memory, tools, knowledge base, model
+    calls.
     """
     builder = StateGraph(TriageState, context_schema=WorkflowContext)
 
     builder.add_node(GET_CUSTOMER, node_get_customer)
     builder.add_node(RECALL_MEMORY, node_recall_memory)
+    builder.add_node(USE_TOOLS, node_use_tools)
     builder.add_node(CHOOSE_STRATEGY, node_choose_strategy)
     builder.add_node(FORMULATE_QUERY, node_formulate_query)
     builder.add_node(RETRIEVE_KNOWLEDGE, node_retrieve_knowledge)
@@ -69,7 +73,9 @@ def build_workflow(
     builder.add_edge(START, GET_CUSTOMER)
     # Memory brackets the run: recalled before anything is drafted, written last.
     builder.add_edge(GET_CUSTOMER, RECALL_MEMORY)
-    builder.add_edge(RECALL_MEMORY, CHOOSE_STRATEGY)
+    # Tool results reach triage and the reply, whatever the strategy.
+    builder.add_edge(RECALL_MEMORY, USE_TOOLS)
+    builder.add_edge(USE_TOOLS, CHOOSE_STRATEGY)
     # How hard to search: direct skips the search, both others start it.
     builder.add_conditional_edges(
         CHOOSE_STRATEGY,

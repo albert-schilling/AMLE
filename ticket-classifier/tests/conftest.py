@@ -3,7 +3,15 @@ import os
 
 import psycopg
 import pytest
-from helpers import LOW, FakeKnowledge, FakeMemory, always, echo_query, reply_message
+from helpers import (
+    LOW,
+    FakeKnowledge,
+    FakeMemory,
+    FakeTools,
+    always,
+    echo_query,
+    reply_message,
+)
 from opentelemetry import trace
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
@@ -95,6 +103,23 @@ def memory(mocker):
 
 
 @pytest.fixture
+def tools(mocker):
+    """A fake tool provider with no tools, also used by the commands: no MCP server,
+    no tool call. Add answers (``tools.answers["name"] = {...}``) to offer a tool."""
+    fake = FakeTools()
+    opened = mocker.patch("ticket_classifier.cli.tickets.open_mcp_tools")
+    opened.return_value.__enter__.return_value = fake
+    return fake
+
+
+@pytest.fixture
+def tool_api(mocker):
+    """The tool-use call's ``messages.create``; set ``side_effect`` to script it."""
+    client = mocker.patch("ticket_classifier.llm.tool_use.get_client").return_value
+    return client.messages.create
+
+
+@pytest.fixture
 def query_writer(mocker):
     """The search query is the ticket text, also in the commands: no model call."""
     mocker.patch("ticket_classifier.cli.tickets.write_query", echo_query)
@@ -119,10 +144,11 @@ def strategy_chooser(mocker):
 
 
 @pytest.fixture
-def workflow_context(knowledge, memory, query_writer, strategy_chooser):
+def workflow_context(knowledge, memory, tools, query_writer, strategy_chooser):
     return WorkflowContext(
         knowledge=knowledge,
         memory=memory,
+        tools=tools,
         write_query=query_writer,
         choose_strategy=strategy_chooser,
     )
@@ -142,12 +168,19 @@ def reply_api(mocker):
 
 @pytest.fixture
 def model(
-    mocker, customers_file, knowledge, memory, query_writer, strategy_chooser, reply_api
+    mocker,
+    customers_file,
+    knowledge,
+    memory,
+    tools,
+    query_writer,
+    strategy_chooser,
+    reply_api,
 ):
     """Mock the triage call; returns the mocked ``parse`` to count calls.
 
-    Every graph run needs the knowledge base, the memory store, the query writer, the
-    strategy chooser and the reply call too, so this brings their fakes.
+    Every graph run needs the knowledge base, the memory store, the tools, the query
+    writer, the strategy chooser and the reply call too, so this brings their fakes.
 
     The ticket text picks the outcome via ``model.outcomes[text]``, default ``LOW``.
     An outcome is a classification, None (no parsed output) or an exception.

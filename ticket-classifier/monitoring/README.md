@@ -95,6 +95,10 @@ this stack; some return nothing until a run produces a match.
 # Tickets per retrieval strategy (direct, retrieve, iterative)
 {resource.service.name="ticket-classifier" && name=~"ticket\\.(run|resume)" && span.knowledge.strategy = "direct"} | select(span.ticket_id, span.knowledge.passages, span.reply.has_sources)
 
+# Tickets that called tools, and which; tickets with a failed tool call
+{resource.service.name="ticket-classifier" && name=~"ticket\\.(run|resume)" && span.tools.calls > 0} | select(span.ticket_id, span.tools.calls, span.tools.names)
+{resource.service.name="ticket-classifier" && name=~"ticket\\.(run|resume)" && span.tools.errors > 0} | select(span.ticket_id, span.tools.names, span.tools.errors)
+
 # Tickets that recalled the customer's earlier tickets, and which
 {resource.service.name="ticket-classifier" && name=~"ticket\\.(run|resume)" && span.memory.recalled > 0} | select(span.ticket_id, span.memory.recalled, span.memory.tickets)
 
@@ -269,7 +273,8 @@ flowchart LR
   The knowledge base has no spans of its own: only the Anthropic and LangGraph
   instrumentations are on, so the PostgreSQL queries and the embedding model are not
   traced. Their time is inside the `langgraph.node.retrieve_knowledge` span (and
-  `recall_memory`, `write_memory` for the memory store).
+  `recall_memory`, `write_memory` for the memory store, `use_tools` for the MCP
+  calls).
 
 - **Status:** ticket spans have `ticket.status` (`finished`, `paused`, `failed`).
 - **Knowledge:** ticket spans have `knowledge.passages` (count), `knowledge.dropped`
@@ -280,6 +285,8 @@ flowchart LR
   rewords) and `knowledge.retrieval_ok` (the last search passed the minimum score).
   They are read from the saved state, so a reused run has them too. The search
   queries are never exported.
+- **Tools:** ticket spans have `tools.calls` (count), `tools.names` (in call order)
+  and `tools.errors` (failed calls). Never the arguments or results.
 - **Memory:** ticket spans have `memory.recalled` (count), `memory.tickets` (the
   recalled tickets' ids, best first) and `memory.written` (false: no customer id, or
   the memory was there already). Never the memory text.
@@ -378,7 +385,8 @@ The volumes have no size quota on macOS. Docker Desktop's disk image size
   text.
 - Policy passages reach spans and Loki only as citations and scores, never their text
   or the query (the ticket text). Customer memories reach them only as counts and
-  ticket ids: their text is ticket text.
+  ticket ids: their text is ticket text. Tool calls reach them only as tool names and
+  counts: arguments and results can be order ids and tracking numbers.
 - The knowledge base is local too: the embedding model runs on this machine
   (Hugging Face telemetry off), and PostgreSQL ([database/](../database/)) is not part
   of this stack and sends nothing.

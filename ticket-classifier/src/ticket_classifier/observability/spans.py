@@ -10,7 +10,14 @@ from typing import Literal
 from opentelemetry import trace
 from opentelemetry.trace import Status, StatusCode
 
-from ..models import Recall, Reply, Retrieval, TicketClassification, TriageState
+from ..models import (
+    Recall,
+    Reply,
+    Retrieval,
+    TicketClassification,
+    ToolUse,
+    TriageState,
+)
 from ..workflow.checkpoint import thread_config
 from .logs import TICKET_LOG_FIELDS
 
@@ -46,15 +53,18 @@ def ticket_span(
 
 
 def record_state(state: TriageState) -> None:
-    """Put what the state has so far on the current span: recall, retrieval,
-    classification, reply and memory write, each once its node has run.
+    """Put what the state has so far on the current span: recall, tool calls,
+    retrieval, classification, reply and memory write, each once its node has run.
 
-    Memories, passages and reply only as ids, citations, counts and scores: their
-    text, the quotes and the search queries stay out.
+    Memories, tool calls, passages and reply only as ids, names, citations, counts
+    and scores: their text, tool arguments and results, the quotes and the search
+    queries stay out.
     """
     span = trace.get_current_span()
     if (recalled := state.get("recalled")) is not None:
         record_recall(span, recalled)
+    if (tool_use := state.get("tool_use")) is not None:
+        record_tool_use(span, tool_use)
     if (retrieval := state.get("retrieval")) is not None:
         record_retrieval(span, retrieval)
     if (classification := state.get("classification")) is not None:
@@ -71,6 +81,17 @@ def record_recall(span: trace.Span, recalled: Recall) -> None:
         {
             "memory.recalled": len(recalled.memories),
             "memory.tickets": [memory.ticket_id for memory in recalled.memories],
+        }
+    )
+
+
+def record_tool_use(span: trace.Span, tool_use: ToolUse) -> None:
+    """Which tools were called and how many failed; never arguments or results."""
+    span.set_attributes(
+        {
+            "tools.calls": len(tool_use.calls),
+            "tools.names": [call.name for call in tool_use.calls],
+            "tools.errors": tool_use.errors,
         }
     )
 

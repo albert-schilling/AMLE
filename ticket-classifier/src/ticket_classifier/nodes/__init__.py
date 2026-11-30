@@ -11,6 +11,7 @@ from .recall_memory import node_recall_memory
 from .retrieve_knowledge import node_retrieve_knowledge
 from .routing import route_after_critique, route_by_priority, route_by_strategy
 from .triage import node_triage
+from .use_tools import node_use_tools
 from .write_memory import node_write_memory
 
 __all__ = [
@@ -24,6 +25,7 @@ __all__ = [
     "node_recall_memory",
     "node_retrieve_knowledge",
     "node_triage",
+    "node_use_tools",
     "node_write_memory",
     "route_after_critique",
     "route_by_priority",

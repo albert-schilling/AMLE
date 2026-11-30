@@ -1,6 +1,6 @@
 # TODO
 
-Open points for the ticket classifier, checked against the code on 2026-11-29. This
+Open points for the ticket classifier, checked against the code on 2026-11-30. This
 file replaces `docs/exercises/todo_w8d5.md` and the TODO lines in `NOTES.md`. Done
 items move to the bottom.
 
@@ -8,10 +8,11 @@ items move to the bottom.
 
 - **Reset saved runs.** The state changed (`Retrieval` replaced the four search keys,
   `search` became `retrieval`, W9D4 added `strategy`, W9D5 `recalled` and
-  `memory_written`). Run `make reset` before the next `make run`.
+  `memory_written`, W10D1 `tool_use`). Run `make reset` before the next `make run`.
 - **Demo runs** of W9D4 (`fixtures/tickets_routing.json`, `plan_w9d4.md` step 11) and
-  W9D5 (`fixtures/tickets_memory.json`, `plan_w9d5.md` step 11).
-- **Branch and pull request** for the W9D2 to W9D5 work.
+  W9D5 (`fixtures/tickets_memory.json`, `plan_w9d5.md` step 11) and W10D1
+  (`fixtures/tickets_orders.json` with the order server, `plan_w10d1.md` step 12).
+- **Branch and pull request** for the W9D2 to W10D1 work.
 
 ## Reply quality (Phase E of `plan_w9d2.md`)
 
@@ -35,6 +36,20 @@ items move to the bottom.
 - **Cheaper `QUERY_MODEL`?** Measure cost and query quality on a real run.
 - **Measure the strategy router:** searches saved, and false skips (a real question
   routed `direct`) on a labelled set. Decides whether the router stays.
+
+## Tools (MCP)
+
+- **Cite tool results?** The reply states order data from `<tool_results>` without a
+  citation. As a search result with source `get_order_status:ORD-1042` it could be
+  cited; `build_reply` maps citations to passages only today.
+- **Several servers** need a name prefix per tool, so names cannot clash.
+- **One call less?** `use_tools` and `choose_strategy` are two small calls per ticket
+  with a server; measure whether one call could do both.
+- **Customers rarely know their order id.** `list_recent_orders(customer_id)` on the
+  server would find it, without a client change; decide first who may see the
+  customer id.
+- **Only read-only tools.** A tool with an effect (e.g. a refund) needs a guard
+  before it may be offered.
 
 ## Features
 
@@ -119,6 +134,8 @@ Refactor:
   turns it into metrics and the dashboard has a cost panel.
 - Retrieval loop with a bound (W9D3) and the review in `review_rag.md`, all items done.
 - W8D5 batch 1 (privacy and crashes) and the safe log check.
+- Tools over MCP (W10D1): a stand-in order server, one session per command, tool
+  calls bounded, failures as data, results for triage and the reply.
 - Customer memory (W9D5): recall after `get_customer`, write before `END`, scoped by
   customer, written once per ticket, background for the reply.
 - Packages by role: `cli/`, `workflow/`, `llm/`, `observability/`, `data/`.

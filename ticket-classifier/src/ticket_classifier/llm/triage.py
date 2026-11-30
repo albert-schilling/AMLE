@@ -5,7 +5,13 @@ from collections.abc import Sequence
 from pydantic import ValidationError
 
 from ..config import get_settings
-from ..models import Customer, KnowledgePassage, Ticket, TicketClassification
+from ..models import (
+    Customer,
+    KnowledgePassage,
+    Ticket,
+    TicketClassification,
+    ToolCall,
+)
 from .client import get_client
 from .prompts import SYSTEM_PROMPT, create_prompt
 
@@ -18,6 +24,7 @@ def classify_ticket(
     ticket: Ticket,
     customer: Customer | None,
     passages: Sequence[KnowledgePassage],
+    tool_calls: Sequence[ToolCall] = (),
 ) -> TicketClassification:
     """Classify the ticket with one structured-output call.
 
@@ -30,7 +37,10 @@ def classify_ticket(
             max_tokens=settings.max_tokens,
             system=SYSTEM_PROMPT,
             messages=[
-                {"role": "user", "content": create_prompt(ticket, customer, passages)}
+                {
+                    "role": "user",
+                    "content": create_prompt(ticket, customer, passages, tool_calls),
+                }
             ],
             output_format=TicketClassification,
         )

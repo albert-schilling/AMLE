@@ -13,6 +13,7 @@ from ticket_classifier.knowledge import (
     SearchQuality,
     ThresholdResult,
 )
+from ticket_classifier.tools import ToolServerUnavailableError
 from ticket_classifier.workflow.runner import BatchResult, NotPausedError
 
 
@@ -93,6 +94,16 @@ def test_resume_returns_2_without_paused_run(resume):
 def test_resume_returns_2_when_the_memory_database_is_not_ready(resume, error):
     resume.side_effect = error
 
+    assert main(["resume", "T-1", "--approve"]) == 2
+
+
+def test_run_and_resume_return_2_when_the_mcp_server_does_not_start(
+    run, resume, write_tickets
+):
+    error = ToolServerUnavailableError("MCP server not available: OSError")
+    run.side_effect = resume.side_effect = error
+
+    assert main(["run", str(write_tickets([{"id": "T-1", "text": "x"}]))]) == 2
     assert main(["resume", "T-1", "--approve"]) == 2
 
 

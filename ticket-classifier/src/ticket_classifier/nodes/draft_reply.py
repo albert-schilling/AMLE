@@ -26,6 +26,7 @@ def node_draft_reply(
         state["classification"],
         passages,
         state["recalled"].memories,
+        state["tool_use"].calls,
     )
 
     safe_log.info(

@@ -13,6 +13,7 @@ from ..models import (
     Reply,
     Ticket,
     TicketClassification,
+    ToolCall,
 )
 from .client import get_client
 from .prompts import REPLY_SYSTEM_PROMPT, reply_content
@@ -31,6 +32,7 @@ def draft_reply(
     classification: TicketClassification,
     passages: Sequence[KnowledgePassage],
     memories: Sequence[Memory] = (),
+    tool_calls: Sequence[ToolCall] = (),
 ) -> Reply:
     """Draft a reply from the passages, with citations from the API. ``memories``
     are background: never cited.
@@ -47,7 +49,7 @@ def draft_reply(
             {
                 "role": "user",
                 "content": reply_content(
-                    ticket, customer, classification, passages, memories
+                    ticket, customer, classification, passages, memories, tool_calls
                 ),
             }
         ],

@@ -11,7 +11,7 @@ make unit-test       # pytest; never calls the API, no database
 make test            # all tests: unit, PostgreSQL, embedding model (needs make db-up)
 make test-db         # tests against PostgreSQL (needs make db-up)
 make test-embedding  # the one test with the real embedding model
-make lint            # ruff check and mypy (strict, src only)
+make lint            # ruff check and mypy (strict, src and services)
 make format          # ruff format
 ```
 
@@ -20,7 +20,8 @@ make format          # ruff format
   `make test` (all tests).
 - `make run`, `make approve` and `make decline` use real data and write customer
   memories to the `knowledge` database; `make run` calls the Anthropic API (costs
-  money; per ticket 1 strategy call, 0 to 3 search query calls, triage and reply).
+  money; per ticket 1 strategy call, 0 to 3 search query calls, triage and reply;
+  with `MCP_SERVER_COMMAND` set, also 1 or more tool calls).
   Never run them without asking.
 - `make reset` deletes saved runs; paused tickets are lost. Customer memories stay in
   the `knowledge` database. Ask first.

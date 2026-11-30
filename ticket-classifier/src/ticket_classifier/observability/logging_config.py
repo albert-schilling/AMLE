@@ -5,6 +5,8 @@ from ..config import Settings
 HANDLER_NAME = "ticket_classifier"  # marks our handlers, so a second call can find them
 # No request dumps on DEBUG. The Anthropic SDK sends through httpx2 / httpcore2.
 QUIET_LOGGERS = ("anthropic", "httpx", "httpcore", "httpx2", "httpcore2")
+# The MCP SDK logs every request on INFO ("Processing request of type ...").
+WARNING_LOGGERS = ("mcp",)
 FULL_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 
 
@@ -30,6 +32,8 @@ def configure_logging(settings: Settings) -> None:
     root.setLevel(settings.log_level)
     for name in QUIET_LOGGERS:
         logging.getLogger(name).setLevel(logging.INFO)
+    for name in WARNING_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
 
     console = logging.StreamHandler()
     console.setFormatter(logging.Formatter(FULL_FORMAT))

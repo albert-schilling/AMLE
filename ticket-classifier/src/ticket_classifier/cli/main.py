@@ -15,6 +15,7 @@ from ..knowledge import (
     thresholds_table,
 )
 from ..observability import configure_logging, configure_telemetry, get_loggers
+from ..tools import ToolServerUnavailableError
 from ..workflow.runner import NotPausedError
 from . import kb, tickets
 from .args import KbEvalArgs, KbIndexArgs, ResumeArgs, RunArgs, parse_args
@@ -80,13 +81,15 @@ def handle_run(args: RunArgs, settings: Settings) -> int:
         return 2
     except psycopg.OperationalError as error:
         return database_unreachable(error)
+    except ToolServerUnavailableError as error:
+        return tools_unavailable(error)
 
     return 1 if batch.failed else 0
 
 
 def handle_resume(args: ResumeArgs, settings: Settings) -> int:
-    """Answer one paused ticket; 2 if it has no paused run or the database (for its
-    memory) is not ready."""
+    """Answer one paused ticket; 2 if it has no paused run, the database (for its
+    memory) is not ready or the configured MCP server does not start."""
     try:
         tickets.resume(args.ticket_id, args.answer, settings)
     except NotPausedError as error:
@@ -98,6 +101,8 @@ def handle_resume(args: ResumeArgs, settings: Settings) -> int:
         return 2
     except psycopg.OperationalError as error:
         return database_unreachable(error)
+    except ToolServerUnavailableError as error:
+        return tools_unavailable(error)
     return 0
 
 
@@ -146,4 +151,11 @@ def database_unreachable(error: psycopg.OperationalError) -> int:
     """Database down or login failed. The detail can name host and user: full log."""
     safe_log.error("Cannot reach the knowledge database: %s", type(error).__name__)
     logger.error("%s. Is it running? make db-up", error)
+    return 2
+
+
+def tools_unavailable(error: ToolServerUnavailableError) -> int:
+    """The configured MCP server did not start. The detail can name paths: full log."""
+    safe_log.error("Cannot start the MCP server: %s", type(error).__name__)
+    logger.error("%s. Check MCP_SERVER_COMMAND and MCP_SERVER_ARGS", error)
     return 2

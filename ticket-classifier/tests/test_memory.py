@@ -128,7 +128,7 @@ def test_memory_brackets_the_graph():
     edges = {(e.source, e.target) for e in build_workflow().get_graph().edges}
 
     assert ("get_customer", "recall_memory") in edges
-    assert ("recall_memory", "choose_strategy") in edges
+    assert ("recall_memory", "use_tools") in edges
     assert ("mark_handled", "write_memory") in edges
     assert ("human_review", "write_memory") in edges
     assert ("write_memory", "__end__") in edges

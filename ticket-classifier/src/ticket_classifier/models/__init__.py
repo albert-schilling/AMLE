@@ -25,6 +25,7 @@ from .state import (
     TriageUpdate,
     initial_state,
 )
+from .tools import ToolCall, ToolUse
 
 __all__ = [
     "Category",
@@ -56,6 +57,8 @@ __all__ = [
     "Ticket",
     "TicketClassification",
     "TicketResult",
+    "ToolCall",
+    "ToolUse",
     "TriageState",
     "TriageUpdate",
     "initial_state",

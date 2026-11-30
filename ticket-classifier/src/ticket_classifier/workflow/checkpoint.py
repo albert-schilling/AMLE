@@ -24,6 +24,8 @@ from ..models import (
     RetrievalResult,
     Ticket,
     TicketClassification,
+    ToolCall,
+    ToolUse,
 )
 
 # State types saved in checkpoints; only these (and safe built-ins) load back.
@@ -41,6 +43,8 @@ CHECKPOINT_TYPES = [
     Retrieval,
     Ticket,
     TicketClassification,
+    ToolCall,
+    ToolUse,
 ]
 CHECKPOINT_SERDE = JsonPlusSerializer(allowed_msgpack_modules=CHECKPOINT_TYPES)
 

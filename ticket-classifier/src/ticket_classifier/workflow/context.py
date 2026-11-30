@@ -8,6 +8,7 @@ from typing import Protocol
 
 from langgraph.runtime import Runtime
 
+from ..llm import ToolProvider
 from ..models import KnowledgePassage, Memory, Retrieval, RetrievalStrategy, Ticket
 
 
@@ -60,6 +61,7 @@ class StrategyChooser(Protocol):
 class WorkflowContext:
     knowledge: KnowledgeSearch
     memory: CustomerMemory
+    tools: ToolProvider
     write_query: QueryWriter
     choose_strategy: StrategyChooser
 

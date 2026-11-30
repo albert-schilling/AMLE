@@ -24,6 +24,9 @@ def node_triage(
         }
     )
     classification = classify_ticket(
-        ticket, state["customer"], state["retrieval"].passages
+        ticket,
+        state["customer"],
+        state["retrieval"].passages,
+        state["tool_use"].calls,
     )
     return {"classification": classification}
