@@ -6,9 +6,6 @@ items move to the bottom.
 
 ## Next
 
-- **The reply invents and talks about its prompt.** T-6001 said "check the tracking
-  link in your email" (no such link); T-5003 said "the search results I have access
-  to cover ...". The reply prompt should forbid both.
 - **No date in the prompts.** T-6001's delivery date had passed, but the reply said
   "estimated to arrive". Give the reply today's date, so it can tell late from on time.
 
@@ -147,6 +144,9 @@ Refactor:
   `database.py` with `DatabaseNotConfiguredError`; every node sends events through
   `runtime`; model names decided in `Settings`; `tools/` split into `session.py` and
   `mcp_tools.py`; prompts one file per call in `llm/prompts/`.
+- The reply prompt forbids channels and steps no source gives (T-6001's "tracking
+  link in your email") and talk about its inputs (T-5003's "the search results I
+  have access to").
 - A paused ticket is remembered before the pause (`write_pending_memory`, `in
   review`); the answer replaces the line. Found in the demo: T-5002 missed T-5001.
 - Demo runs of W9D4 (routing), W9D5 (memory across processes) and W10D1 (order

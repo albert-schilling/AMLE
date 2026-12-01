@@ -35,10 +35,29 @@ REPLY_SOURCES = (
     "into it; if it only thanks or confirms, answer it briefly."
 )
 
-REPLY_FACTS = "Never invent order numbers, names, dates or other facts."
+REPLY_FACTS = (
+    "Never invent order numbers, names, dates or other facts. Mention a link, email, "
+    "tracking page, phone number or other channel only if a search result or the "
+    "tool results give it, and promise no step the team has not confirmed. Never "
+    "say what the customer received or should have received (an email, a link, a "
+    "message) unless a search result or the tool results say so."
+)
+
+REPLY_VOICE = (
+    "Write as the support team to the customer. Never mention the search results, "
+    "tool results, policies or earlier tickets you were given, or what you can or "
+    "cannot access."
+)
 
 REPLY_SYSTEM_PROMPT = " ".join(
-    [REPLY_ROLE, REPLY_STYLE, REPLY_SOURCES, REPLY_FACTS, UNTRUSTED_TICKET]
+    [
+        REPLY_ROLE,
+        REPLY_STYLE,
+        REPLY_SOURCES,
+        REPLY_FACTS,
+        REPLY_VOICE,
+        UNTRUSTED_TICKET,
+    ]
 )
 
 
