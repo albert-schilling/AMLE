@@ -39,17 +39,25 @@ ORDERS = {
 }
 
 
-def look_up(order_id: str):
+def look_up(order_id: str, refunded: float = 0.0):
     record = ORDERS.get(order_id)
-    return {"found": False} if record is None else {"found": True, **record}
+    if record is None:
+        return {"found": False}
+
+    return {"found": True, **record, "refunded": refunded}
 
 
 def guard(customer=ALICE, approved=()):
     return refund_guard(customer, look_up, approved)
 
 
-def refund(order_id="ORD-1", amount=20.0):
-    return {"order_id": order_id, "amount": amount}
+def refund(order_id="ORD-1", amount=20.0, request_id=None):
+    """The arguments of an issue_refund call; the model sends no request id."""
+    arguments = {"order_id": order_id, "amount": amount}
+    if request_id is not None:
+        arguments["request_id"] = request_id
+
+    return arguments
 
 
 @pytest.fixture
@@ -74,6 +82,7 @@ def test_a_valid_refund_waits_for_approval():
         order_id="ORD-1",
         amount=20.0,
         amount_paid=50.0,
+        refunded_before=0.0,
         approver="support_lead",
         reason="20.00 euros is below 500 euros",
     )
@@ -103,7 +112,7 @@ def test_the_approved_refund_passes():
         (None, refund(), "no known customer"),
         (ALICE, refund("ORD-404"), "order was not found for this customer"),
         (ALICE, refund("ORD-9"), "order was not found for this customer"),
-        (ALICE, refund(amount=50.01), "more than the 50.00 euros paid"),
+        (ALICE, refund(amount=50.01), "more than the 50.00 euros left"),
     ],
 )
 def test_an_invalid_refund_is_refused_with_nothing_to_approve(customer, arguments, why):
@@ -112,6 +121,17 @@ def test_an_invalid_refund_is_refused_with_nothing_to_approve(customer, argument
     assert block is not None
     assert why in block.reason
     assert block.refund is None
+
+
+def test_an_earlier_refund_lowers_what_is_left_and_is_shown():
+    guard = refund_guard(ALICE, lambda order_id: look_up(order_id, refunded=40.0))
+
+    too_much = guard("issue_refund", refund(amount=20.0))
+    fits = guard("issue_refund", refund(amount=10.0))
+
+    assert too_much is not None and "10.00 euros left of the 50.00" in too_much.reason
+    assert fits is not None and fits.refund is not None
+    assert fits.refund.refunded_before == 40.0
 
 
 def test_a_failed_order_lookup_refuses_the_refund():
@@ -159,33 +179,41 @@ def server_tools():
         yield tools
 
 
-def test_the_server_returns_owner_and_amount_paid(server_tools):
+def test_the_server_returns_owner_amount_paid_and_refunded(server_tools):
+    server_tools.call("issue_refund", refund(amount=15.0, request_id="T-1"))
+
     result = server_tools.call("get_order_status", {"order_id": "ORD-1"}).result
 
     assert result is not None
     assert (result["customer_id"], result["amount_paid"]) == ("1001", 50.0)
+    assert result["refunded"] == 15.0
 
 
-def test_the_server_pays_once_per_order_and_amount(server_tools):
-    first = server_tools.call("issue_refund", refund())
-    again = server_tools.call("issue_refund", refund())
-    other = server_tools.call("issue_refund", refund(amount=10.0))
+def test_the_server_pays_once_per_request_id(server_tools):
+    first = server_tools.call("issue_refund", refund(request_id="T-1"))
+    again = server_tools.call("issue_refund", refund(request_id="T-1"))
+    # Another ticket, the same order and amount: a second refund, if enough is left.
+    other = server_tools.call("issue_refund", refund(request_id="T-2"))
 
     assert first.result is not None and first.result["status"] == "refunded"
     assert again.result is not None and again.result["status"] == "skipped"
     assert other.result is not None and other.result["status"] == "refunded"
 
 
+def test_the_server_needs_a_request_id(server_tools):
+    assert server_tools.call("issue_refund", refund()).error is not None
+
+
 def test_the_server_refuses_more_than_is_left(server_tools):
-    server_tools.call("issue_refund", refund(amount=40.0))
+    server_tools.call("issue_refund", refund(amount=40.0, request_id="T-1"))
 
-    call = server_tools.call("issue_refund", refund(amount=20.0))
+    call = server_tools.call("issue_refund", refund(amount=20.0, request_id="T-2"))
 
-    assert call.error is not None and "more than is left" in call.error
+    assert call.error is not None and "more than the 10.00 left" in call.error
 
 
 def test_the_server_reports_an_unknown_order(server_tools):
-    call = server_tools.call("issue_refund", refund("ORD-404"))
+    call = server_tools.call("issue_refund", refund("ORD-404", request_id="T-1"))
 
     assert call.result == {"found": False, "order_id": "ORD-404"}
 
@@ -203,9 +231,11 @@ def test_the_exercise_arc_guard_ledger_and_audit(server_tools, refunds_enabled):
     assert small.blocked is not None and large.blocked is not None
 
     approved = (small.blocked.refund, large.blocked.refund)
-    paid_small = tools(approved).call("issue_refund", refund())
-    paid_large = tools(approved).call("issue_refund", refund("ORD-2", 600.0))
-    again = tools(approved).call("issue_refund", refund())
+    paid_small = tools(approved).call("issue_refund", refund(request_id="T-1:a"))
+    paid_large = tools(approved).call(
+        "issue_refund", refund("ORD-2", 600.0, request_id="T-1:b")
+    )
+    again = tools(approved).call("issue_refund", refund(request_id="T-1:a"))
 
     assert [call.result["status"] for call in (paid_small, paid_large, again)] == [
         "refunded",
@@ -272,7 +302,7 @@ def test_an_approved_refund_is_paid_once(run, refund_tools, make_ticket):
         {"approved": False, "note": "", "refund_approved": True},
     )
 
-    assert refund_calls(refund_tools) == [refund()]
+    assert refund_calls(refund_tools) == [refund(request_id="T-1:ORD-1:20.00")]
     assert [call.result for call in result["refunds"]] == [{"status": "refunded"}]
     assert not result["escalation"].escalated
 
@@ -328,3 +358,27 @@ def test_a_skipped_refund_is_not_counted_as_paid(outcome, expected):
     call = ToolCall(name="issue_refund", arguments=refund(), **outcome)
 
     assert refund_outcome(call) == expected
+
+
+def test_the_model_is_not_offered_the_request_id(refund_tools, refunds_enabled):
+    refund_tools.answers["issue_refund"] = {"status": "refunded"}
+    refund_tools.schemas = lambda: [
+        {
+            "name": "issue_refund",
+            "description": "refund",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "order_id": {"type": "string"},
+                    "amount": {"type": "number"},
+                    "request_id": {"type": "string"},
+                },
+                "required": ["order_id", "amount", "request_id"],
+            },
+        }
+    ]
+
+    (offered,) = guarded_tools(refund_tools, ALICE, lambda entry: None).schemas()
+
+    assert set(offered["input_schema"]["properties"]) == {"order_id", "amount"}
+    assert offered["input_schema"]["required"] == ["order_id", "amount"]

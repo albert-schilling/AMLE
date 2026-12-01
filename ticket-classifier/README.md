@@ -259,8 +259,11 @@ record it. The audit post-hook logs every call with its outcome, blocked ones to
 - A ticket that asks for money back goes to review even if no refund was requested:
   triage sets `asks_for_refund`, and the router sends it to a person. The tool model
   skips requests it doubts; this keeps them from reaching nobody.
-- The order server pays each order and amount at most once (again: `skipped`) and
-  never more than was paid.
+- The order server pays each request id at most once (again: `skipped`) and never
+  more than is left of the amount paid. `issue_refunds` sends the id (ticket, order,
+  amount); the model is not offered it. So a retry is not paid twice, but another
+  ticket's refund of the same amount is; the review shows what was refunded for the
+  order before, so the reviewer can spot the same complaint twice.
 
 ### Our own MCP server
 

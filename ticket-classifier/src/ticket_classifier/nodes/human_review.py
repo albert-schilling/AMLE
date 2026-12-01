@@ -17,7 +17,9 @@ logger, safe_log = get_loggers(__name__)
 def escalation_request(state: TicketState) -> EscalationRequest:
     """What a person needs to decide whether to take over the ticket, and whether
     to issue the refunds it asks for."""
+
     refunds = list(state["tool_use"].refund_requests)
+
     question = "Should a human take over this ticket?"
     answer_format = {"approved": "bool", "note": "str"}
     if refunds:
@@ -25,6 +27,7 @@ def escalation_request(state: TicketState) -> EscalationRequest:
         answer_format["refund_approved"] = "bool"
     elif state["classification"].asks_for_refund:
         question += " The customer asks for money back; no refund was requested."
+
     return {
         "question": question,
         "answer_format": answer_format,
@@ -39,8 +42,10 @@ def escalation_request(state: TicketState) -> EscalationRequest:
 
 def node_human_review(state: TicketState) -> TicketUpdate:
     """Pause the run until a person answers with a ``HumanAnswer``."""
+
     # Runs again on resume: everything above interrupt() must be safe to repeat.
     answer: HumanAnswer = interrupt(escalation_request(state))
+
     ticket_id = state["ticket"].id
     refunds_approved = answer.get("refund_approved", False)
     safe_log.info(
@@ -55,4 +60,5 @@ def node_human_review(state: TicketState) -> TicketUpdate:
     if answer["approved"]:
         reason = answer["note"] or "A reviewer took over"
         escalation = Escalated(escalation_reason=reason)
+
     return {"escalation": escalation, "refunds_approved": refunds_approved}

@@ -23,6 +23,10 @@ class RefundRequest(BaseModel):
     amount_paid: float
     """What the customer paid for the order, from the order system."""
 
+    refunded_before: float
+    """What was refunded for the order already, e.g. for an earlier ticket: the
+    reviewer checks it is not the same complaint twice."""
+
     approver: Approver
 
     reason: str
@@ -31,6 +35,11 @@ class RefundRequest(BaseModel):
     def matches(self, order_id: str, amount: float) -> bool:
         """The same refund: same order, same amount to the cent."""
         return self.order_id == order_id and round(self.amount, 2) == round(amount, 2)
+
+    def request_id(self, ticket_id: str) -> str:
+        """The id the order server pays at most once: this ticket, this order, this
+        amount. A retry of the ticket gets the same id; another ticket does not."""
+        return f"{ticket_id}:{self.order_id}:{self.amount:.2f}"
 
 
 class Block(BaseModel):
@@ -69,6 +78,7 @@ class ToolCall(BaseModel):
 
     @model_validator(mode="after")
     def one_outcome(self) -> Self:
+        """Exactly one of result, error and blocked."""
         outcomes = [self.result, self.error, self.blocked]
         if sum(outcome is not None for outcome in outcomes) != 1:
             raise ValueError("a tool call has one of result, error or blocked")
@@ -95,11 +105,17 @@ class ToolUse(BaseModel):
     @property
     def refund_requests(self) -> tuple[RefundRequest, ...]:
         """The refunds waiting for a person, each once, in the order asked."""
+
         requests: list[RefundRequest] = []
         for call in self.calls:
             refund = call.blocked.refund if call.blocked else None
-            if refund and not any(
+            if refund is None:
+                continue
+
+            asked_before = any(
                 known.matches(refund.order_id, refund.amount) for known in requests
-            ):
+            )
+            if not asked_before:
                 requests.append(refund)
+
         return tuple(requests)

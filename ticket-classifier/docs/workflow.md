@@ -183,13 +183,13 @@ sequenceDiagram
     participant I as issue_refunds
     U->>G: issue_refund {ORD-1042, 20}
     G->>S: get_order_status ORD-1042
-    S-->>G: customer 1001, paid 89.90
+    S-->>G: customer 1001, paid 89.90, refunded 0
     G-->>U: blocked: waits for a support lead (RefundRequest)
     Note over U,R: the ticket pauses, whatever its priority
     R->>I: refund_approved
-    I->>G: issue_refund {ORD-1042, 20}, approved
+    I->>G: issue_refund {ORD-1042, 20, request id T-1:ORD-1042:20.00}, approved
     G->>S: get_order_status, then issue_refund
-    S-->>I: refunded (again: skipped)
+    S-->>I: refunded (same request id again: skipped)
 ```
 
 A ticket that asks for money back (triage's `asks_for_refund`) goes to review
@@ -198,9 +198,12 @@ doubts, and the request must still reach a person. The review then says no refun
 was requested.
 
 The guard refuses outright, with nothing to approve: no known customer, an order
-that is not this customer's, an amount above what was paid. The policy table
-(`policy/refunds.py`) names the approver. The server pays each order and amount at
-most once and never more than was paid. The audit post-hook records every call,
+that is not this customer's, an amount above what is left of the amount paid. The
+policy table (`policy/refunds.py`) names the approver; the review also shows what
+was refunded for the order before, e.g. for an earlier ticket. `issue_refunds` sends
+a request id (ticket, order, amount) that the model never sees: the server pays
+each request id at most once, so a retry is skipped, but another ticket's refund of
+the same amount is paid if enough is left. The audit post-hook records every call,
 blocked ones too, as a custom event (console and log file).
 
 ### Our own server

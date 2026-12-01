@@ -36,8 +36,7 @@ def use_tools(ticket: Ticket, tools: ToolProvider) -> ToolUse:
 
     No tools: no model call. A failed or blocked tool is sent back as an error for
     the model to react to, and kept on the ``ToolCall``. The tools' hooks record
-    every call. An ``APIError`` is raised: the ticket
-    fails like a triage failure.
+    every call. An ``APIError`` is raised: the ticket fails like a triage failure.
     """
     schemas = tools.schemas()
 

@@ -14,6 +14,7 @@ REFUND = RefundRequest(
     order_id="ORD-1",
     amount=20.0,
     amount_paid=50.0,
+    refunded_before=0.0,
     approver="support_lead",
     reason="below 500 euros",
 )

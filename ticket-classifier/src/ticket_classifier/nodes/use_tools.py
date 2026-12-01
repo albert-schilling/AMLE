@@ -20,22 +20,19 @@ def node_use_tools(
 
     context = require_context(runtime, USE_TOOLS)
     ticket = state["ticket"]
+
     # Refunds guarded for this ticket's customer; every call recorded.
     tools = guarded_tools(context.tools, state["customer"], runtime.stream_writer)
-
     if not tools.schemas():
         return {"tool_use": ToolUse()}
-
-    settings = get_settings()
 
     runtime.stream_writer(
         {
             "event": "calling tools",
             "ticket_id": ticket.id,
-            "model": settings.tool_model_name,
+            "model": get_settings().tool_model_name,
         }
     )
-
     tool_use = use_tools(ticket, tools)
 
     safe_log.info(

@@ -98,6 +98,20 @@ whatever its priority, so a refund the tool model did not ask for still reaches 
 person; the review question says no refund was requested. Tickets paused before
 this change lack the field: `make reset` before resuming them.
 
+## After the demo: one refund request per ticket (TODO #46)
+
+The server first keyed a refund by order and amount, across tickets: T-8001 asked
+again for what T-8021 got and was `skipped`, with no word to the reviewer. That also
+stops a second, real refund of the same amount. Now:
+
+- `issue_refund(order_id, amount, request_id)`: the server pays each request id at
+  most once and never more than is left of the amount paid.
+- `issue_refunds` sends `RefundRequest.request_id(ticket_id)` (ticket, order,
+  amount). `HookedTools` offers the model the tool without `request_id`.
+- `get_order_status` returns `refunded`; the guard refuses more than is left, and
+  `RefundRequest.refunded_before` shows the reviewer what was refunded before.
+- The log counts paid, already paid before (`skipped`) and not paid separately.
+
 ## Not done yet
 
 - **Branch and pull request.**
@@ -107,7 +121,6 @@ this change lack the field: `make reset` before resuming them.
 - Who owns the policy numbers (500 euros, 3 refunds)?
 - The approver's role is shown but not checked (TODO #44).
 - Refund outcomes are not in `results.json` (TODO #43).
-- A refund is keyed by order and amount, across tickets: a second, real refund of
-  the same amount is skipped (TODO #46). The log counts paid, already paid before
-  and not paid separately.
+- Who decides that two tickets ask for the same refund? Today the reviewer, from
+  `refunded_before` in the review.
 

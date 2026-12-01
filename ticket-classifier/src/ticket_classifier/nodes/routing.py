@@ -23,8 +23,12 @@ def route_after_draft(
     return type, so no path map is needed.
     """
     classification = state["classification"]
-    high = classification.priority == "high"
-    if high or classification.asks_for_refund or state["tool_use"].refund_requests:
+
+    high_priority = classification.priority == "high"
+    asks_for_money = classification.asks_for_refund
+    refund_to_approve = bool(state["tool_use"].refund_requests)
+
+    if high_priority or asks_for_money or refund_to_approve:
         return WRITE_PENDING_MEMORY
     return MARK_HANDLED
 
@@ -33,6 +37,7 @@ def route_after_review(
     state: TicketState,
 ) -> Literal["issue_refunds", "write_memory"]:
     """Approved refunds are issued; otherwise the ticket is done."""
+
     if state.get("refunds_approved") and state["tool_use"].refund_requests:
         return ISSUE_REFUNDS
     return WRITE_MEMORY
