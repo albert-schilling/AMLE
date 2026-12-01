@@ -2,17 +2,20 @@ from typing import Literal
 
 from ..config import get_settings
 from ..models import RetrievalStrategy, TicketState
-from .names import HUMAN_REVIEW, MARK_HANDLED, REFORMULATE, RETRIEVAL_DONE
+from .names import MARK_HANDLED, REFORMULATE, RETRIEVAL_DONE, WRITE_PENDING_MEMORY
 
 
-def route_by_priority(state: TicketState) -> Literal["human_review", "mark_handled"]:
-    """High priority goes to a human, everything else is handled automatically.
+def route_by_priority(
+    state: TicketState,
+) -> Literal["write_pending_memory", "mark_handled"]:
+    """High priority goes to a human (remembered first), everything else is handled
+    automatically.
 
     Returns node names: LangGraph reads the possible targets from the ``Literal``
     return type, so no path map is needed.
     """
     if state["classification"].priority == "high":
-        return HUMAN_REVIEW
+        return WRITE_PENDING_MEMORY
     return MARK_HANDLED
 
 

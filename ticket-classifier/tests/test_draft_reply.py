@@ -63,6 +63,6 @@ def test_reply_is_drafted_after_triage_and_before_the_router():
     edges = {(e.source, e.target) for e in build_workflow().get_graph().edges}
 
     assert ("triage", "draft_reply") in edges
-    assert ("draft_reply", "human_review") in edges
+    assert ("draft_reply", "write_pending_memory") in edges
     assert ("draft_reply", "mark_handled") in edges
     assert ("triage", "human_review") not in edges

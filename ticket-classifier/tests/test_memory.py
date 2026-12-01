@@ -15,7 +15,11 @@ from ticket_classifier.models import (
     initial_state,
     memory_text,
 )
-from ticket_classifier.nodes import node_recall_memory, node_write_memory
+from ticket_classifier.nodes import (
+    node_recall_memory,
+    node_write_memory,
+    node_write_pending_memory,
+)
 from ticket_classifier.nodes.context import MissingContextError
 from ticket_classifier.workflow.checkpoint import thread_config
 from ticket_classifier.workflow.graph import build_workflow
@@ -59,7 +63,9 @@ def test_recall_without_customer_id_asks_no_store(knowledge, make_ticket):
     assert memory.recalls == []
 
 
-@pytest.mark.parametrize("node", [node_recall_memory, node_write_memory])
+@pytest.mark.parametrize(
+    "node", [node_recall_memory, node_write_memory, node_write_pending_memory]
+)
 def test_memory_nodes_without_context_name_the_problem(node, make_ticket):
     with pytest.raises(MissingContextError):
         node({"ticket": make_ticket()}, Runtime(context=None))
@@ -106,6 +112,21 @@ def test_write_without_customer_id_writes_nothing(knowledge, make_ticket):
     assert memory.texts == {}
 
 
+def test_new_outcome_replaces_the_line(knowledge, make_ticket):
+    memory = FakeMemory()
+    runtime = Runtime(context=make_context(knowledge, memory=memory))
+    ticket = make_ticket(id="T-1", customer_id="1001", text="Charged twice")
+    state = {"ticket": ticket, "classification": LOW}
+
+    assert node_write_pending_memory(state, runtime) == {"memory_written": True}
+    update = node_write_memory({**state, "escalation": NotEscalated()}, runtime)
+
+    assert update == {"memory_written": True}
+    assert memory.texts == {
+        ("1001", "T-1"): "(ticket T-1, billing, handled) Charged twice"
+    }
+
+
 def test_reply_without_memories_is_unchanged(make_ticket):
     ticket = make_ticket()
 
@@ -130,6 +151,7 @@ def test_memory_brackets_the_graph():
     assert ("get_customer", "recall_memory") in edges
     assert ("recall_memory", "use_tools") in edges
     assert ("mark_handled", "write_memory") in edges
+    assert ("write_pending_memory", "human_review") in edges
     assert ("human_review", "write_memory") in edges
     assert ("write_memory", "__end__") in edges
     assert not {edge for edge in edges if edge[1] == "__end__"} - {
@@ -169,6 +191,17 @@ def test_next_ticket_of_the_customer_recalls_the_first(run, reply_api, make_tick
     )
 
 
+def test_follow_up_during_the_review_recalls_the_paused_ticket(
+    run, model, reply_api, make_ticket
+):
+    model.outcomes["urgent"] = HIGH
+    assert run(make_ticket(id="T-1", customer_id="1001", text="urgent")) is None
+
+    run(make_ticket(id="T-2", customer_id="1001", text="Any news?"))
+
+    assert "- (ticket T-1, billing, in review) urgent" in reply_prompt(reply_api)
+
+
 def test_another_customer_recalls_nothing(run, reply_api, make_ticket):
     run(make_ticket(id="T-1", customer_id="1001", text="Refund still missing"))
 
@@ -186,12 +219,12 @@ def test_rerun_of_a_finished_ticket_writes_no_second_memory(run, memory, make_ti
     assert list(memory.texts) == [("1001", "T-1")]
 
 
-def test_paused_ticket_is_remembered_after_the_human_answer(
+def test_paused_ticket_is_remembered_before_the_pause_and_after_the_answer(
     run, model, memory, make_ticket
 ):
     model.outcomes["urgent"] = HIGH
     assert run(make_ticket(id="T-1", customer_id="1001", text="urgent")) is None
-    assert memory.texts == {}  # not done yet
+    assert memory.texts == {("1001", "T-1"): "(ticket T-1, billing, in review) urgent"}
 
     result = resume_ticket(
         run.workflow, run.context, "T-1", {"approved": True, "note": "Dana takes it"}

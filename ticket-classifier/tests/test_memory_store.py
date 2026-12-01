@@ -59,15 +59,24 @@ def test_schema_can_be_created_twice(knowledge_db):
 
 
 @postgres
-def test_write_is_once_per_ticket_and_embeds_once(store, embedder):
+def test_same_text_is_written_and_embedded_once(store, embedder):
     assert store.write("A", "T-1", "refund late") is True
-    assert store.write("A", "T-1", "refund late, again") is False
+    assert store.write("A", "T-1", "refund late") is False
 
     assert embedder.embedded_texts == 1
-    (text,) = store.connection.execute(
+
+
+@postgres
+def test_new_text_replaces_the_line_and_its_embedding(store):
+    store.write("A", "T-1", "refund late")
+    assert store.write("A", "T-1", "shipping late") is True
+
+    rows = store.connection.execute(
         "SELECT text FROM customer_memories WHERE customer_id = 'A'"
-    ).fetchone()
-    assert text == "refund late"
+    ).fetchall()
+    assert rows == [("shipping late",)]
+    assert recall(store, "A", "refund") == ()
+    assert [m.text for m in recall(store, "A", "shipping")] == ["shipping late"]
 
 
 @postgres

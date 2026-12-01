@@ -19,6 +19,7 @@ from ..nodes import (
     node_triage,
     node_use_tools,
     node_write_memory,
+    node_write_pending_memory,
     route_after_critique,
     route_by_priority,
     route_by_strategy,
@@ -41,6 +42,7 @@ from ..nodes.names import (
     TRIAGE,
     USE_TOOLS,
     WRITE_MEMORY,
+    WRITE_PENDING_MEMORY,
 )
 
 # State, runtime context, input and output types of the compiled graph.
@@ -66,12 +68,14 @@ def build_workflow(
     builder.add_node(CRITIQUE_RETRIEVAL, node_critique_retrieval)
     builder.add_node(TRIAGE, node_triage)
     builder.add_node(DRAFT_REPLY, node_draft_reply)
+    builder.add_node(WRITE_PENDING_MEMORY, node_write_pending_memory)
     builder.add_node(HUMAN_REVIEW, node_human_review)
     builder.add_node(MARK_HANDLED, node_mark_handled)
     builder.add_node(WRITE_MEMORY, node_write_memory)
 
     builder.add_edge(START, GET_CUSTOMER)
     # Memory brackets the run: recalled before anything is drafted, written last.
+    # A paused ticket is written before the pause too, so follow-ups see it.
     builder.add_edge(GET_CUSTOMER, RECALL_MEMORY)
     # Tool results reach triage and the reply, whatever the strategy.
     builder.add_edge(RECALL_MEMORY, USE_TOOLS)
@@ -92,6 +96,7 @@ def build_workflow(
     )
     builder.add_edge(TRIAGE, DRAFT_REPLY)
     builder.add_conditional_edges(DRAFT_REPLY, route_by_priority)
+    builder.add_edge(WRITE_PENDING_MEMORY, HUMAN_REVIEW)
     # A ticket is done once it is handled or a human answered: then remember it.
     builder.add_edge(HUMAN_REVIEW, WRITE_MEMORY)
     builder.add_edge(MARK_HANDLED, WRITE_MEMORY)

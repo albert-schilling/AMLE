@@ -6,9 +6,11 @@ items move to the bottom.
 
 ## Next
 
-- **Demo runs** of W9D4 (`fixtures/tickets_routing.json`, `plan_w9d4.md` step 11) and
-  W9D5 (`fixtures/tickets_memory.json`, `plan_w9d5.md` step 11) and W10D1
-  (`fixtures/tickets_orders.json` with the order server, `plan_w10d1.md` step 12).
+- **The reply invents and talks about its prompt.** T-6001 said "check the tracking
+  link in your email" (no such link); T-5003 said "the search results I have access
+  to cover ...". The reply prompt should forbid both.
+- **No date in the prompts.** T-6001's delivery date had passed, but the reply said
+  "estimated to arrive". Give the reply today's date, so it can tell late from on time.
 
 ## Reply quality (Phase E of `plan_w9d2.md`)
 
@@ -24,7 +26,9 @@ items move to the bottom.
 ## Retrieval
 
 - **Score-only critique lets unrelated passages pass.** T-3002 (gift cards) found
-  account and billing passages at 0.67 and never reworded. Options: a higher
+  account and billing passages at 0.67 and never reworded; in the demo, T-5003 (a
+  returned blender) passed at 0.72 with digital-refund passages, and most replies cited
+  nothing. Options: a higher
   `KNOWLEDGE_MIN_SCORE`, or a model critique. W9D4's router does not fix it: an
   `iterative` ticket with unrelated passages above the floor still stops.
 - **Does the model query beat the raw ticket text?** `kb-eval` could compare both on
@@ -72,7 +76,8 @@ items move to the bottom.
 
 - **No evals for triage.** Unit tests mock the model; nothing measures how well real
   triage classifies (a labelled ticket set, pass rates per model). `kb-eval` covers
-  retrieval only.
+  retrieval only. In the demo the same text was `high` as T-5002 and `medium` as
+  T-5004.
 - **Prompt:** no examples of the expected output; no test with real prompt-injection
   attempts (`test_prompts.py` only checks that the ticket is tagged).
 - **No maximum ticket length.** A very long ticket costs tokens or hits `max_tokens`.
@@ -142,6 +147,10 @@ Refactor:
   `database.py` with `DatabaseNotConfiguredError`; every node sends events through
   `runtime`; model names decided in `Settings`; `tools/` split into `session.py` and
   `mcp_tools.py`; prompts one file per call in `llm/prompts/`.
+- A paused ticket is remembered before the pause (`write_pending_memory`, `in
+  review`); the answer replaces the line. Found in the demo: T-5002 missed T-5001.
+- Demo runs of W9D4 (routing), W9D5 (memory across processes) and W10D1 (order
+  server) on 2026-12-01: 67 model calls, about 0.06 USD. Findings under Next.
 - `KNOWLEDGE_DATABASE_URL` is `DATABASE_URL`: the memory uses the database too.
 - Names: `TriageState` is `TicketState` (and `TicketUpdate`); retrieval state in
   `models/retrieval.py`; package `data/` is `storage/`; `observability/setup.py` is

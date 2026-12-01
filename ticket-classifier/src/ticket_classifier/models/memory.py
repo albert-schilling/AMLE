@@ -1,4 +1,4 @@
-"""Customer memory: one short line per finished ticket, recalled on the next ones."""
+"""Customer memory: one short line per ticket, recalled on the next ones."""
 
 from typing import Literal
 
@@ -6,7 +6,8 @@ from pydantic import BaseModel, ConfigDict
 
 from .domain import Category
 
-Outcome = Literal["handled", "escalated"]
+Outcome = Literal["handled", "escalated", "in review"]
+"""``in review``: the ticket waits for a human; the answer replaces it."""
 
 
 class Memory(BaseModel):

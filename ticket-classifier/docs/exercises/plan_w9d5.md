@@ -64,7 +64,7 @@ get_customer → recall_memory → choose_strategy → (retrieval) → triage �
    some. Test that an empty recall gives exactly today's content.
 10. [x] Span attributes `memory.recalled` (count) and `memory.written`; monitoring
     README.
-11. [ ] Demo: `fixtures/tickets_memory.json`, two related tickets from one customer and
+11. [x] Demo: `fixtures/tickets_memory.json`, two related tickets from one customer and
     a similar one from another. Run it twice: the second run recalls across processes.
     **Costs money: ask first.**
 12. [x] Tests, offline, with a `FakeMemory` in the fixture (fresh per test):

@@ -57,7 +57,7 @@ get_customer → choose_strategy ─ direct ────────────
    that for every `direct` ticket.
 10. [x] Span attribute `knowledge.strategy`; monitoring README: a TraceQL query per
     strategy.
-11. [ ] Demo: `fixtures/tickets_routing.json` with one ticket per strategy (thank-you,
+11. [x] Demo: `fixtures/tickets_routing.json` with one ticket per strategy (thank-you,
     "how long do refunds take?", an oblique account question). Run with
     `uv run ticket-classifier run fixtures/tickets_routing.json`. **Costs money: ask
     first.**

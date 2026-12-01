@@ -69,7 +69,7 @@ get_customer → recall_memory → use_tools → choose_strategy → (retrieval)
     requests as they are.
 11. [x] Span attributes `tools.calls` (count), `tools.names`, `tools.errors`; monitoring
     README.
-12. [ ] Demo: `fixtures/tickets_orders.json` with a ticket about `ORD-1042` (in
+12. [x] Demo: `fixtures/tickets_orders.json` with a ticket about `ORD-1042` (in
     transit) and one about an unknown order. Run with `MCP_SERVER_COMMAND=python
     MCP_SERVER_ARGS='["services/order_status_server.py"]'`. **Costs money: ask first.**
 13. [x] Tests, offline, with a fake `ToolProvider` in the fixture (no tools by

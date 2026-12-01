@@ -6,8 +6,8 @@ and a priority (`low`, `medium`, `high`) with Claude, as a LangGraph workflow:
 ```
 START → get_customer → recall_memory → use_tools → choose_strategy ─ direct ───────────────────────────────────────────────────────────────────┐
                                                           │                                                                                    ▼
-                                                          └ retrieve, iterative → formulate_query → retrieve_knowledge → critique_retrieval → triage → draft_reply → high priority? → human_review ─┬→ write_memory → END
-                                                                                        ▲                                       │                                       else → mark_handled ─┘
+                                                          └ retrieve, iterative → formulate_query → retrieve_knowledge → critique_retrieval → triage → draft_reply → high priority? → write_pending_memory → human_review ─┬→ write_memory → END
+                                                                                        ▲                                       │                                       else → mark_handled ───────────────────────────────┘
                                                                                         └──── weak, iterative, attempts left ───┘
 ```
 
@@ -40,7 +40,9 @@ ticket's run:
   is never sent; a person does that. No usable reply fails the ticket; the next run
   continues at `draft_reply` and keeps the saved classification.
 - `human_review` pauses the run until a person answers (see below).
-- `write_memory` remembers the finished ticket for its customer, once.
+- `write_pending_memory` remembers a high-priority ticket before it pauses, as
+  `in review`, so a follow-up during the review sees it.
+- `write_memory` remembers the finished ticket for its customer, with its outcome.
 - Each ticket is its own thread; runs are saved in SQLite and survive a crash or exit.
 - Every workflow event (node update, pause, finish) is appended as one JSON line to
   `EVENT_LOG_FILE` (default `output/events.jsonl`), with `ticket_id`, `node`,
@@ -170,13 +172,16 @@ search, HNSW): [docs/exercises/plan_w9d1.md](docs/exercises/plan_w9d1.md).
 ## Customer memory
 
 When a ticket is done (handled, or a human answered), `write_memory` stores one line
-about it for its customer: `(ticket T-1, billing, handled) <ticket text>`. On that
+about it for its customer: `(ticket T-1, billing, handled) <ticket text>`. A ticket
+that pauses for review is written before the pause as `in review`; the answer
+replaces that line with `handled` or `escalated`. On that
 customer's next ticket, `recall_memory` finds the lines closest to the new ticket and
 `draft_reply` gets them as background.
 
 - Table `customer_memories` in the knowledge database, same embedding model, created
   on first use. Key `(customer_id, ticket_id)`: one memory per ticket, so a rerun or a
-  resume never writes a second one. The text is embedded once, when it is written.
+  resume never writes a second one. A new text replaces the old one; the same text
+  is skipped. The text is embedded only when it is new or changed.
 - Every recall query has `WHERE customer_id = ...`: one customer never sees
   another's history. A ticket never recalls itself, and only vectors of the current
   `EMBEDDING_MODEL` are compared.
@@ -274,7 +279,7 @@ Packages under `src/ticket_classifier/`, grouped by role:
 | `llm/` | every model call. `client.py` (Anthropic client), `prompts/` (system prompts and user messages, one file per call, `common.py` for shared parts), `tool_use.py` (the tool calls for a ticket, bounded), `triage.py` (category and priority, structured output), `strategies.py` (how hard to search, fallback `iterative`), `queries.py` (search query or reword, fallback ticket text), `replies.py` (the reply call; `Reply` with citations from the answer) |
 | `knowledge/` | `documents.py`, `chunking.py`, `embedder.py` (fastembed), `store.py` (PostgreSQL), `evaluation.py` (kb-eval) |
 | `tools/` | `session.py` (one MCP session per command, in a blocking portal), `mcp_tools.py` (the server's tools in Anthropic shape, calls and their errors as data) |
-| `memory/` | `store.py`: customer memories in PostgreSQL, written once per ticket, recalled per customer |
+| `memory/` | `store.py`: customer memories in PostgreSQL, one line per ticket, recalled per customer |
 | `observability/` | `logging_config.py` (console, `LOG_FILE`), `event_log.py` (`EVENT_LOG_FILE`, local only), `otel.py` (OTel settings, TraceVerde), `logs.py` (safe log lines to Loki), `spans.py` (ticket span and its attributes) |
 | `storage/` | `tickets.py` (read tickets, write or merge results), `customers.py` (customer records; swap for a DB later) |
 | `models/` | data only: `domain.py` (input), `state.py` (graph state), `results.py` (output rows), `knowledge.py` (chunks, passages, labelled questions), `retrieval.py` (retrieval state, strategy, the model's query and strategy answers), `reply.py` (draft reply, citations), `memory.py` (recalled memories, the memory line), `tools.py` (tool calls and their results) |

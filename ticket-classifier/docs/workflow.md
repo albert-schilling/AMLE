@@ -24,8 +24,9 @@ flowchart TD
     critique_retrieval -. reformulate .-> formulate_query
     critique_retrieval -. retrieval_done .-> triage
     triage --> draft_reply
-    draft_reply -. high priority .-> human_review
+    draft_reply -. high priority .-> write_pending_memory
     draft_reply -. else .-> mark_handled
+    write_pending_memory --> human_review
     human_review --> write_memory
     mark_handled --> write_memory
     write_memory --> stop([END])
@@ -42,9 +43,10 @@ flowchart TD
 | `critique_retrieval` | did a passage pass `KNOWLEDGE_MIN_SCORE`? | no |
 | `triage` | category and priority, structured output | yes |
 | `draft_reply` | reply with citations of the passages | yes |
+| `write_pending_memory` | remembers a high-priority ticket as `in review`, before the pause | no, local embedding |
 | `human_review` | pauses until a person answers | no |
 | `mark_handled` | no human needed | no |
-| `write_memory` | remembers the finished ticket for its customer, once | no, local embedding |
+| `write_memory` | remembers the finished ticket with its outcome | no, local embedding |
 
 ## How hard to search
 
@@ -97,16 +99,17 @@ flowchart TD
     scope --> floor["closest MEMORY_TOP_K at or above MEMORY_MIN_SCORE"]
     floor --> reply["draft_reply: #lt;customer_history#gt; block,<br/>background, do not cite, untrusted"]
 
-    write[write_memory] --> id2{customer id?}
+    write["write_pending_memory, write_memory"] --> id2{customer id?}
     id2 -- no --> skip[nothing written]
-    id2 -- yes --> there{"row for (customer, ticket)?"}
-    there -- yes --> already["already there: no embedding, no insert"]
-    there -- no --> embed[embed the line once] --> insert["INSERT … ON CONFLICT DO NOTHING<br/>autocommit: saved at once"]
+    id2 -- yes --> there{"same line for (customer, ticket)?"}
+    there -- yes --> already["already there: no embedding, no write"]
+    there -- no --> embed[embed the line] --> insert["INSERT … ON CONFLICT DO UPDATE<br/>autocommit: saved at once"]
 ```
 
 The `customer_id` clause is the privacy boundary: customer 2002 writing the same words
-as 1001 recalls nothing of 1001's. A rerun or a resume finds the row and writes
-nothing, so recall never sees duplicates.
+as 1001 recalls nothing of 1001's. One row per ticket: a paused ticket's `in review`
+line is replaced after the answer, and a rerun writes nothing, so recall never sees
+duplicates.
 
 ## Tools over MCP
 

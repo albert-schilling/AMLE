@@ -1,4 +1,4 @@
-"""Customer memories in PostgreSQL: one line per finished ticket, scoped to its
+"""Customer memories in PostgreSQL: one line per ticket, scoped to its
 customer. Same database and embedder as the knowledge base."""
 
 from collections.abc import Generator
@@ -15,8 +15,9 @@ from ..knowledge import EMBEDDING_DIMENSIONS, Embedder
 from ..models import Memory
 
 # Primary key (customer_id, ticket_id): one memory per ticket, so a rerun or a
-# resume cannot write a second one. embedding_model: vectors of different models
-# are never compared. created_at: for a retention rule later.
+# resume cannot write a second one; a new outcome replaces the line.
+# embedding_model: vectors of different models are never compared. created_at: for
+# a retention rule later.
 SCHEMA = f"""
 CREATE EXTENSION IF NOT EXISTS vector;
 
@@ -43,7 +44,7 @@ def open_memory_store(settings: Settings, embedder: Embedder) -> Generator[Memor
     """The memory store in the shared database, on its own connection.
 
     Autocommit: a memory is saved the moment it is written, so a batch that fails
-    later keeps it. Its ticket is finished by then and never writes it again.
+    later keeps it. A rerun writes the same line, which is skipped.
     """
     with open_database(settings.database_url, autocommit=True) as connection:
         create_memory_schema(connection)
@@ -58,23 +59,29 @@ class MemoryStore:
     embedder: Embedder
 
     def write(self, customer_id: str, ticket_id: str, text: str) -> bool:
-        """Remember ``text`` for the customer's ticket. False if it is there already.
+        """Remember ``text`` for the customer's ticket, replacing an older text (a
+        paused ticket's ``in review`` line). False if this text is there already.
 
-        Embeds only a new memory: once, on write, never on recall.
+        Embeds only a new or changed text: on write, never on recall.
         """
-        exists = self.connection.execute(
-            "SELECT 1 FROM customer_memories WHERE customer_id = %s AND ticket_id = %s",
+        row = self.connection.execute(
+            "SELECT text FROM customer_memories"
+            " WHERE customer_id = %s AND ticket_id = %s",
             (customer_id, ticket_id),
         ).fetchone()
-        if exists is not None:
+        if row is not None and row[0] == text:
             return False
         (vector,) = self.embedder.embed_passages([text])
-        # DO NOTHING: a second process may have written it since the check.
+        # ON CONFLICT: a second process may have written it since the check.
+        # created_at stays: the memory is as old as its first line.
         cursor = self.connection.execute(
             "INSERT INTO customer_memories"
             " (customer_id, ticket_id, text, embedding_model, embedding)"
             " VALUES (%s, %s, %s, %s, %s)"
-            " ON CONFLICT (customer_id, ticket_id) DO NOTHING",
+            " ON CONFLICT (customer_id, ticket_id) DO UPDATE SET"
+            " text = EXCLUDED.text, embedding_model = EXCLUDED.embedding_model,"
+            " embedding = EXCLUDED.embedding"
+            " WHERE customer_memories.text <> EXCLUDED.text",
             (customer_id, ticket_id, text, self.embedder.model, vector),
         )
         return cursor.rowcount == 1

@@ -180,7 +180,7 @@ class FakeMemory:
         self.recalls: list[tuple[str, str]] = []  # (customer_id, query)
 
     def write(self, customer_id: str, ticket_id: str, text: str) -> bool:
-        if (customer_id, ticket_id) in self.texts:
+        if self.texts.get((customer_id, ticket_id)) == text:
             return False
         self.texts[customer_id, ticket_id] = text
         return True

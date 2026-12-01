@@ -15,6 +15,7 @@ from .routing import route_after_critique, route_by_priority, route_by_strategy
 from .triage import node_triage
 from .use_tools import node_use_tools
 from .write_memory import node_write_memory
+from .write_pending_memory import node_write_pending_memory
 
 __all__ = [
     "MissingContextError",
@@ -31,6 +32,7 @@ __all__ = [
     "node_triage",
     "node_use_tools",
     "node_write_memory",
+    "node_write_pending_memory",
     "route_after_critique",
     "route_by_priority",
     "route_by_strategy",
