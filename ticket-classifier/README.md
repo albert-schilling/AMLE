@@ -258,7 +258,8 @@ Environment variables or `.env`, see [.env.example](.env.example):
 Database: `DATABASE_URL` (knowledge base and customer memory; required for `run`,
 `resume` and `kb-index`). Knowledge base: `KNOWLEDGE_BASE_PATH`, `EMBEDDING_MODEL`, `EMBEDDING_CACHE_PATH`, `CHUNK_SIZE`,
 `CHUNK_OVERLAP`, `KNOWLEDGE_TOP_K`, `KNOWLEDGE_MIN_SCORE`, `KNOWLEDGE_MAX_ATTEMPTS`,
-`KNOWLEDGE_QUESTIONS_PATH`. Customer memory: `MEMORY_TOP_K`, `MEMORY_MIN_SCORE`. Tools:
+`KNOWLEDGE_QUESTIONS_PATH`. Customer memory: `MEMORY_TOP_K`, `MEMORY_MIN_SCORE`,
+`MEMORY_TEXT_MAX_CHARS` (default 500: ticket text per memory line). Tools:
 `MCP_SERVER_COMMAND`, `MCP_SERVER_ARGS` (JSON list), `TOOL_MODEL` (default: `MODEL`),
 `TOOL_MAX_TOKENS`, `TOOL_MAX_CALLS`, `TOOL_TIMEOUT_SECONDS`.
 PostgreSQL credentials: `database/.env`.

@@ -176,8 +176,8 @@ def test_ticket_ids_are_cleared_after_an_error(exported_logs):
     assert "ticket_id" not in record.attributes
 
 
-def test_debug_lines_are_not_exported(exported_logs):
-    logging.getLogger(APP_LOGGER).setLevel(logging.DEBUG)
+def test_debug_lines_are_not_exported(exported_logs, caplog):
+    caplog.set_level(logging.DEBUG, logger=APP_LOGGER)  # restored after the test
     logging.getLogger("ticket_classifier.runner").debug("whole state", extra=EXPORT_LOG)
 
     assert exported_logs() == []
@@ -253,6 +253,19 @@ def test_client_sends_no_trace_headers_to_anthropic():
     assert options["traces"]["content_mode"] == "metadata_only"
 
     get_client.cache_clear()
+
+
+def test_unknown_customer_id_is_not_exported(
+    model, write_tickets, exported_logs, customers_file
+):
+    tickets = write_tickets([{"id": "T-1", "customer_id": "C-77-private", "text": "x"}])
+
+    main(["run", str(tickets)])
+
+    records = exported_logs()
+    exported = " ".join(f"{r.body} {dict(r.attributes)}" for r in records)
+    assert "customer not found" in exported
+    assert "C-77-private" not in exported
 
 
 def test_malformed_customer_is_not_exported(

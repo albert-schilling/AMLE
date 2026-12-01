@@ -1,5 +1,6 @@
 from langgraph.runtime import Runtime
 
+from ..config import get_settings
 from ..models import Outcome, TicketState, TicketUpdate, memory_text
 from ..observability import get_loggers
 from .context import WorkflowContext, require_context
@@ -30,7 +31,11 @@ def remember(
         return {"memory_written": False}
 
     text = memory_text(
-        ticket.id, state["classification"].category, outcome, ticket.text
+        ticket.id,
+        state["classification"].category,
+        outcome,
+        ticket.text,
+        get_settings().memory_text_max_chars,
     )
     written = context.memory.write(ticket.customer_id, ticket.id, text)
 

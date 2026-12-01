@@ -4,6 +4,7 @@ from pydantic import ValidationError
 
 from ticket_classifier.cli import main
 from ticket_classifier.models import KnowledgePassage, TicketClassification
+from ticket_classifier.observability import ticket_span
 
 PRIVATE_PASSAGE = KnowledgePassage(
     source="refunds.md", ordinal=1, text="private policy text", score=0.9
@@ -324,11 +325,20 @@ def test_spans_hold_no_ticket_customer_policy_query_or_reply_text(
         assert private not in exported.lower()
 
 
-def test_resume_without_paused_run_marks_span_as_error(model, finished_spans):
+def test_resume_without_paused_run_opens_no_ticket_span(model, finished_spans):
     assert main(["resume", "T-404", "--approve", "--note", "x"]) == 2
 
-    (span,) = by_name(finished_spans(), "ticket.resume")
-    assert span.attributes["ticket_id"] == "T-404"
+    spans = finished_spans()
+    assert by_name(spans, "ticket.resume") == []  # not counted as resumed
+    assert len(by_name(spans, "ticket-classifier resume")) == 1
+
+
+def test_error_leaving_a_ticket_span_marks_it_failed(finished_spans):
+    with pytest.raises(KeyError), ticket_span("T-1", "run", thread_id="T-1"):
+        raise KeyError("unexpected")
+
+    (span,) = by_name(finished_spans(), "ticket.run")
+    assert span.attributes["ticket.status"] == "failed"
     assert span.status.status_code.name == "ERROR"
 
 

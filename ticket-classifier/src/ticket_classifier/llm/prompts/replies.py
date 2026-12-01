@@ -30,7 +30,8 @@ REPLY_STYLE = (
 )
 
 REPLY_SOURCES = (
-    "State a rule, deadline, amount or promise only if a search result supports it. "
+    "State a rule, deadline, amount or promise only if a search result supports it, "
+    "and cite that search result for each one. "
     "If there are no search results, or none fits the ticket, state no policy and "
     "promise nothing: if the ticket asks for something, say that the team is looking "
     "into it; if it only thanks or confirms, answer it briefly."

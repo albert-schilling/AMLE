@@ -1,3 +1,5 @@
+from datetime import date
+
 import pytest
 from helpers import LOW, REFUND_PASSAGE, retrieved
 from langgraph.runtime import Runtime
@@ -78,4 +80,6 @@ def test_retrieved_passages_reach_the_prompt(model, make_ticket):
         Runtime(),
     )
 
-    assert REFUND_PASSAGE.text in model.call_args.kwargs["messages"][0]["content"]
+    prompt = model.call_args.kwargs["messages"][0]["content"]
+    assert REFUND_PASSAGE.text in prompt
+    assert f"Today: {date.today().isoformat()}." in prompt

@@ -77,6 +77,8 @@ class Settings(BaseSettings):
     # reply, a weak memory only adds background that a person reviews. Above 0.5,
     # where unrelated texts score with this embedding model.
     memory_min_score: float = Field(default=0.6, ge=-1, le=1)
+    # Ticket text per memory line; every later reply prompt carries the line.
+    memory_text_max_chars: int = Field(default=500, gt=0)
 
     @model_validator(mode="after")
     def overlap_smaller_than_chunk(self) -> Self:

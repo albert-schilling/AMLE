@@ -32,6 +32,8 @@ def ticket_span(
 ) -> Generator[trace.Span]:
     """One ticket's work: a span with its ids, which its log records get too.
     ``thread_id`` is the ticket's saved thread (``workflow.checkpoint.thread_id``).
+    An error leaving the span marks the ticket as failed; the SDK records the
+    exception and the error status itself.
 
     The span name has no ticket id: Tempo turns span names into a metric label.
     """
@@ -48,6 +50,9 @@ def ticket_span(
         token = TICKET_LOG_FIELDS.set(fields)
         try:
             yield span
+        except Exception:
+            record_status("failed")
+            raise
         finally:
             TICKET_LOG_FIELDS.reset(token)
 

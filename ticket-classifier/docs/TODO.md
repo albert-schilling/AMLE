@@ -1,125 +1,152 @@
 # TODO
 
-Open points for the ticket classifier, checked against the code on 2026-12-01. This
-file replaces `docs/exercises/todo_w8d5.md` and the TODO lines in `NOTES.md`. Done
+Open points for the ticket classifier, checked against the code on 2026-12-01. Done
 items move to the bottom.
 
 ## Reply quality (Phase E of `plan_w9d2.md`)
 
-- **Sentence blocks.** One text block per sentence in each `search_result`, so
+- #1 **Sentence blocks.** One text block per sentence in each `search_result`, so
   `cited_text` quotes the sentence, not the whole passage.
-- **Stricter reply prompt:** cite every policy the reply uses. (It already states no
-  rule, deadline or promise without a search result.)
-- **Duplicate quotes** in `build_reply`: drop them, if sentence blocks don't already.
-- **Chunks end at sentence boundaries** (W09 D1 chunker), then re-index and re-run
+- #4 **Chunks end at sentence boundaries** (W09 D1 chunker), then re-index and re-run
   `kb-eval`.
-- **Read the drafts again** after one more `make run`.
+- #5 **Read the drafts again** after one more `make run`.
+- #41 **The date makes the reply guess months.** T-1005 says "renewed on the 3rd,
+  downgraded on the 1st"; the reply made it "December 1st". Tell it to keep dates as
+  the ticket gives them.
 
 ## Retrieval
 
-- **Score-only critique lets unrelated passages pass.** T-3002 (gift cards) found
+- #6 **Score-only critique lets unrelated passages pass.** T-3002 (gift cards) found
   account and billing passages at 0.67 and never reworded; in the demo, T-5003 (a
-  returned blender) passed at 0.72 with digital-refund passages, and most replies cited
-  nothing. Options: a higher
-  `KNOWLEDGE_MIN_SCORE`, or a model critique. W9D4's router does not fix it: an
-  `iterative` ticket with unrelated passages above the floor still stops.
-- **Does the model query beat the raw ticket text?** `kb-eval` could compare both on
-  the labelled questions.
-- **Cheaper `QUERY_MODEL`?** Measure cost and query quality on a real run.
-- **Measure the strategy router:** searches saved, and false skips (a real question
+  returned blender) passed at 0.72 with digital-refund passages, and most replies
+  cited nothing. Options: a higher `KNOWLEDGE_MIN_SCORE`, or a model critique. W9D4's
+  router does not fix it: an `iterative` ticket with unrelated passages above the
+  floor still stops.
+- #7 **Does the model query beat the raw ticket text?** `kb-eval` could compare both
+  on the labelled questions.
+- #8 **Cheaper `QUERY_MODEL`?** Measure cost and query quality on a real run.
+- #9 **Measure the strategy router:** searches saved, and false skips (a real question
   routed `direct`) on a labelled set. Decides whether the router stays.
 
 ## Tools (MCP)
 
-- **Cite tool results?** The reply states order data from `<tool_results>` without a
-  citation. As a search result with source `get_order_status:ORD-1042` it could be
+- #10 **Cite tool results?** The reply states order data from `<tool_results>` without
+  a citation. As a search result with source `get_order_status:ORD-1042` it could be
   cited; `build_reply` maps citations to passages only today.
-- **Several servers** need a name prefix per tool, so names cannot clash.
-- **One call less?** `use_tools` and `choose_strategy` are two small calls per ticket
-  with a server; measure whether one call could do both.
-- **Customers rarely know their order id.** `list_recent_orders(customer_id)` on the
-  server would find it, without a client change; decide first who may see the
+- #11 **Several servers** need a name prefix per tool, so names cannot clash.
+- #12 **One call less?** `use_tools` and `choose_strategy` are two small calls per
+  ticket with a server; measure whether one call could do both.
+- #13 **Customers rarely know their order id.** `list_recent_orders(customer_id)` on
+  the server would find it, without a client change; decide first who may see the
   customer id.
-- **Only read-only tools.** A tool with an effect (e.g. a refund) needs a guard
+- #14 **Only read-only tools.** A tool with an effect (e.g. a refund) needs a guard
   before it may be offered.
 
 ## Features
 
-- **Team assignment** is missing (user story 1 asks for team and urgency).
-- **Triage has no date.** A late order stays `low` (T-6301: delivery date passed,
-  reply says so, priority low). Give triage today's date too, and decide whether a
-  late order raises the priority.
-- **Review over the CLI only.** `resume` is fine for one person; real use needs a queue
-  or UI that lists paused tickets with their `EscalationRequest`.
-- **One question per pause.** A second `interrupt()` in `human_review` would need the
-  resume code to answer several questions in order.
+- #15 **Team assignment** is missing (user story 1 asks for team and urgency).
+- #17 **Review over the CLI only.** `resume` is fine for one person; real use needs a
+  queue or UI that lists paused tickets with their `EscalationRequest`.
+- #18 **One question per pause.** A second `interrupt()` in `human_review` would need
+  the resume code to answer several questions in order.
 
 ## Customer memory
 
-- **Retention.** Memories are ticket text, kept forever. Needs a retention rule
+- #19 **Retention.** Memories are ticket text, kept forever. Needs a retention rule
   (`created_at` is stored for it, e.g. `MEMORY_RETENTION_DAYS`) and a command that
   deletes one customer's memories on request.
-- **Does recall help?** Over a mixed run, count how often it finds something and read
-  those replies. Then tune `MEMORY_MIN_SCORE` (0.6 is a reasoned guess, not measured).
-- **Should triage and the reviewer see the history?** A third message about the same
-  refund may deserve a higher priority; `EscalationRequest` could show the recalled
-  tickets. Today only the reply gets them.
-- **Whole ticket text or cut to N characters?** A long ticket makes a long memory line
-  in every later reply prompt.
+- #20 **Does recall help?** Over a mixed run, count how often it finds something and
+  read those replies. Then tune `MEMORY_MIN_SCORE` (0.6 is a reasoned guess, not
+  measured).
+- #21 **Should triage and the reviewer see the history?** A third message about the
+  same refund may deserve a higher priority; `EscalationRequest` could show the
+  recalled tickets. Today only the reply gets them.
 
 ## Quality
 
-- **No evals for triage.** Unit tests mock the model; nothing measures how well real
-  triage classifies (a labelled ticket set, pass rates per model). `kb-eval` covers
-  retrieval only. In the demo the same text was `high` as T-5002 and `medium` as
-  T-5004.
-- **Prompt:** no examples of the expected output; no test with real prompt-injection
-  attempts (`test_prompts.py` only checks that the ticket is tagged).
-- **No maximum ticket length.** A very long ticket costs tokens or hits `max_tokens`.
+- #23 **No evals for triage.** Unit tests mock the model; nothing measures how well
+  real triage classifies (a labelled ticket set, pass rates per model). `kb-eval`
+  covers retrieval only. In the demo the same text was `high` as T-5002 and `medium`
+  as T-5004.
+- #24 **Prompt:** no examples of the expected output; no test with real
+  prompt-injection attempts (`test_prompts.py` only checks that the ticket is tagged).
 
 ## Observability (from the W8D5 review)
 
 Correct metrics:
 
-- **Rejected resumes count as "Resumed".** `commands.resume` opens the ticket span
-  before `resume_ticket` raises `NotPausedError`. Check first, or exclude these spans.
-- **Ticket error rate** comes from span metrics; compute it from `tickets_runs_total`,
-  so reruns of finished tickets do not dilute it.
-- **An exception leaving `ticket_span`** gets no `ticket.status=failed`. Set it there;
-  keep `record_failure` for caught errors.
-- **Custom `OTEL_SERVICE_NAME`** breaks the dashboards: they hardcode
+- #27 **Ticket error rate** comes from span metrics; compute it from
+  `tickets_runs_total`, so reruns of finished tickets do not dilute it.
+- #29 **Custom `OTEL_SERVICE_NAME`** breaks the dashboards: they hardcode
   `ticket-classifier`.
-- **TraceVerde's unused `gen_ai.server.*` gauges** are not dropped in the collector
-  yet; check that they are still sent, then filter them.
 
 Tests:
 
-- `test_debug_lines_are_not_exported` sets the logger to DEBUG and never restores it.
-- Client test: the real HTTP request has no `traceparent` header.
-- Rejected resume; unexpected exception in a ticket span.
-- Safe log line for an unknown customer: the customer id does not reach Loki.
+- #32 Client test: the real HTTP request has no `traceparent` header.
 
 Refactor:
 
-- Move OTel out of `cli/main.py`, e.g. into a `command_span()` helper.
-- One naming style for attributes: `ticket_id`, `run_mode` vs `ticket.status`,
+- #35 Move OTel out of `cli/main.py`, e.g. into a `command_span()` helper.
+- #36 One naming style for attributes: `ticket_id`, `run_mode` vs `ticket.status`,
   `ticket.reused`. Update collector, dashboards and README with it.
-- Upper bounds for `anthropic`, `genai-otel-instrument`,
-  `opentelemetry-instrumentation-logging`, `pydantic`, `pydantic-settings`.
 
 ## Stand-ins
 
-- **Customers from a JSON file** (`fixtures/customers.json`): replace the body of
+- #38 **Customers from a JSON file** (`fixtures/customers.json`): replace the body of
   `get_customer` with a database or API call.
-- **One SQLite file for saved runs**: fine for one process; parallel runs need a
+- #39 **One SQLite file for saved runs**: fine for one process; parallel runs need a
   server-backed checkpointer (e.g. Postgres, which the knowledge base already runs).
 
 ## Ideas
 
-- Visualise imports, dependencies and the folder structure.
+- #40 Visualise imports, dependencies and the folder structure.
+
+## Overview
+
+The open items by number, once by criticality and once by size. Numbers stay when
+items are done, so references keep working.
+
+### By criticality
+
+- **Critical** (wrong output or privacy today): 6 unrelated passages pass, 19 memory
+  retention, 23 no triage evals.
+- **High** (missing requirement, wrong numbers, risk): 15 team assignment, 24 prompt
+  examples and injection tests, 27 ticket error rate, 41 reply guesses months.
+- **Medium** (quality, cost, test gaps): 1 sentence blocks, 4 chunks at sentence
+  boundaries, 7 model query vs raw text, 8 cheaper query model, 9 measure the
+  router, 10 cite tool results, 12 one call less, 13 list recent orders, 20 does
+  recall help, 21 history for triage and reviewer, 29 custom service name,
+  32 traceparent test.
+- **Low** (later, or only with a new need): 5 read drafts again, 11 several servers,
+  14 guard for write tools, 17 review queue or UI, 18 several questions per pause,
+  35 OTel out of `cli/main.py`, 36 attribute naming, 38 customers from a database,
+  39 Postgres checkpointer, 40 visualise imports.
+
+### By size
+
+- **Small** (one or two files, a test): 41 reply guesses months.
+- **Medium** (a few files, or a measurement with real runs): 1 sentence blocks,
+  4 chunks at sentence boundaries, 5 read drafts again, 6 unrelated passages,
+  7 model query vs raw text, 8 cheaper query model, 9 measure the router, 10 cite
+  tool results, 11 several servers, 12 one call less, 20 does recall help,
+  21 history for triage and reviewer, 27 ticket error rate, 29 custom service name,
+  32 traceparent test, 35 OTel out of `cli/main.py`.
+- **Large** (many files, new data or a design decision first): 13 list recent
+  orders, 14 guard for write tools, 15 team assignment, 17 review queue or UI,
+  18 several questions per pause, 19 memory retention, 23 triage evals, 24 prompt
+  examples and injection tests, 36 attribute naming, 38 customers from a database,
+  39 Postgres checkpointer, 40 visualise imports.
 
 ## Done
 
+- #25 dropped: the workflow takes a ticket of any length; the ticket system limits it.
+- Small items 2, 3, 16, 22, 26, 28, 30, 31, 33, 34, 37: the reply cites every
+  policy it states; a quote cited twice is listed once; triage gets today's date
+  and a late order is at least `medium`; memory lines cut to
+  `MEMORY_TEXT_MAX_CHARS`; a rejected resume opens no ticket span; an error leaving
+  a ticket span sets `ticket.status=failed`; the collector drops the
+  `gen_ai.server.*` gauges; the debug test restores the log level; a test that an
+  unknown customer id stays out of Loki; upper bounds for five dependencies.
 - Week 7 agent loop removed; the app is the LangGraph workflow only.
 - Pause for a human with `interrupt()`, resume from a second process.
 - A finished ticket is not run again; a crashed run continues where it stopped.
@@ -150,7 +177,7 @@ Refactor:
 - A paused ticket is remembered before the pause (`write_pending_memory`, `in
   review`); the answer replaces the line. Found in the demo: T-5002 missed T-5001.
 - Demo runs of W9D4 (routing), W9D5 (memory across processes) and W10D1 (order
-  server) on 2026-12-01: 67 model calls, about 0.06 USD. Findings under Next.
+  server) on 2026-12-01: 67 model calls, about 0.06 USD. Findings fixed below or open above.
 - `KNOWLEDGE_DATABASE_URL` is `DATABASE_URL`: the memory uses the database too.
 - Names: `TriageState` is `TicketState` (and `TicketUpdate`); retrieval state in
   `models/retrieval.py`; package `data/` is `storage/`; `observability/setup.py` is

@@ -33,9 +33,15 @@ def test_initial_state_has_nothing_recalled(make_ticket):
 
 
 def test_memory_text_names_ticket_category_and_outcome():
-    text = memory_text("T-1", "billing", "escalated", "Charged twice")
+    text = memory_text("T-1", "billing", "escalated", "Charged twice", 500)
 
     assert text == "(ticket T-1, billing, escalated) Charged twice"
+
+
+def test_memory_text_cuts_a_long_ticket():
+    text = memory_text("T-1", "billing", "handled", "Charged twice again", 13)
+
+    assert text == "(ticket T-1, billing, handled) Charged twice..."
 
 
 def test_recall_records_what_the_store_returns(knowledge, make_ticket):

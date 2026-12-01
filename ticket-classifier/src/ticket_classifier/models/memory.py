@@ -36,7 +36,14 @@ class Recall(BaseModel):
 
 
 def memory_text(
-    ticket_id: str, category: Category, outcome: Outcome, ticket_text: str
+    ticket_id: str,
+    category: Category,
+    outcome: Outcome,
+    ticket_text: str,
+    max_chars: int,
 ) -> str:
-    """The line ``write_memory`` stores: ticket, category, outcome, then the text."""
+    """The line ``write_memory`` stores: ticket, category, outcome, then the text,
+    cut to ``max_chars`` with "..." at the end."""
+    if len(ticket_text) > max_chars:
+        ticket_text = ticket_text[:max_chars].rstrip() + "..."
     return f"(ticket {ticket_id}, {category}, {outcome}) {ticket_text}"

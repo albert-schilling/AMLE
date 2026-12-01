@@ -111,15 +111,17 @@ def resume_ticket(
 
     Raises ``NotPausedError`` if the ticket has no paused run.
     """
-    saved = workflow.get_state(thread_config(ticket_id))
-
-    if run_status(saved) != "paused":
-        raise NotPausedError(f"Ticket {ticket_id} has no paused run")
-
+    require_paused(workflow, ticket_id)
     safe_log.info("Resuming ticket %s", ticket_id)
     logger.info("Ticket %s resume answer: %r", ticket_id, answer)
 
     return run_thread(workflow, Command(resume=answer), ticket_id, context)
+
+
+def require_paused(workflow: Workflow, ticket_id: str) -> None:
+    """Raises ``NotPausedError`` if the ticket has no paused run."""
+    if run_status(workflow.get_state(thread_config(ticket_id))) != "paused":
+        raise NotPausedError(f"Ticket {ticket_id} has no paused run")
 
 
 def run_thread(

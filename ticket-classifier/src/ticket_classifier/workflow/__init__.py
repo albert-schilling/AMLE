@@ -8,6 +8,7 @@ from .graph import Workflow, build_workflow, write_mermaid
 from .runner import (
     BatchResult,
     NotPausedError,
+    require_paused,
     resume_ticket,
     run_all,
     run_ticket,
@@ -20,6 +21,7 @@ __all__ = [
     "Workflow",
     "build_workflow",
     "open_checkpointer",
+    "require_paused",
     "resume_ticket",
     "run_all",
     "run_ticket",

@@ -1,6 +1,7 @@
 """The triage call: category and priority for a ticket, as structured output."""
 
 from collections.abc import Sequence
+from datetime import date
 
 from pydantic import ValidationError
 
@@ -39,7 +40,9 @@ def classify_ticket(
             messages=[
                 {
                     "role": "user",
-                    "content": create_prompt(ticket, customer, passages, tool_calls),
+                    "content": create_prompt(
+                        ticket, customer, passages, tool_calls, today=date.today()
+                    ),
                 }
             ],
             output_format=TicketClassification,

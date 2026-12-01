@@ -16,6 +16,7 @@ from ..workflow import (
     BatchResult,
     build_workflow,
     open_checkpointer,
+    require_paused,
     resume_ticket,
     run_all,
     thread_id,
@@ -102,20 +103,21 @@ def resume(
     Returns None if the run pauses again. Raises ``NotPausedError`` if the ticket has
     no paused run. Needs the database: the finished ticket is remembered.
     """
-    with ticket_span(ticket_id, "resume", thread_id=thread_id(ticket_id)):
-        with (
-            open_workflow_context(settings, require_index=False) as context,
-            open_checkpointer(settings.checkpoint_path) as checkpointer,
-        ):
-            workflow = build_workflow(checkpointer)
+    with (
+        open_workflow_context(settings, require_index=False) as context,
+        open_checkpointer(settings.checkpoint_path) as checkpointer,
+    ):
+        workflow = build_workflow(checkpointer)
+        # Checked before the span: a rejected resume is no resumed ticket.
+        require_paused(workflow, ticket_id)
+        with ticket_span(ticket_id, "resume", thread_id=thread_id(ticket_id)):
             result = resume_ticket(workflow, context, ticket_id, answer)
+            if result is None:
+                safe_log.info("Ticket %s is paused again", ticket_id)
+                return None
 
-        if result is None:
-            safe_log.info("Ticket %s is paused again", ticket_id)
-            return None
-
-        classified = to_classified_ticket(result)
-        merge_results([classified], settings.results_path)
-        safe_log.info("Ticket %s done", ticket_id)
-        logger.info("Results in %s", settings.results_path)
-        return classified
+            classified = to_classified_ticket(result)
+            merge_results([classified], settings.results_path)
+            safe_log.info("Ticket %s done", ticket_id)
+            logger.info("Results in %s", settings.results_path)
+            return classified

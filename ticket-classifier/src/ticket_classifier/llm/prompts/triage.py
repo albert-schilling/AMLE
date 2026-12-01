@@ -1,6 +1,7 @@
 """The triage call: category and priority."""
 
 from collections.abc import Sequence
+from datetime import date
 
 from ...models import Customer, KnowledgePassage, Ticket, ToolCall
 from .common import UNTRUSTED_TICKET, policies_block, tool_results
@@ -15,7 +16,12 @@ CATEGORY = (
 
 PRIORITY = (
     "Priority: high if the customer is blocked, losing money or threatening to "
-    "leave; medium if functionality is impaired; low otherwise."
+    "leave; medium if functionality is impaired or an order is late; low otherwise."
+)
+
+DATES = (
+    "Today's date is given in the message: an order whose delivery date is before "
+    "today is late."
 )
 
 POLICIES = (
@@ -24,7 +30,7 @@ POLICIES = (
     "unrelated to the ticket."
 )
 
-SYSTEM_PROMPT = " ".join([ROLE, CATEGORY, PRIORITY, POLICIES, UNTRUSTED_TICKET])
+SYSTEM_PROMPT = " ".join([ROLE, CATEGORY, PRIORITY, DATES, POLICIES, UNTRUSTED_TICKET])
 
 
 def create_prompt(
@@ -32,10 +38,13 @@ def create_prompt(
     customer: Customer | None,
     knowledge: Sequence[KnowledgePassage],
     tool_calls: Sequence[ToolCall] = (),
+    *,
+    today: date,
 ) -> str:
-    """The user message: customer record, tool results and policies, then the
-    ticket text (untrusted), last so nothing after it can be mistaken for it."""
-    parts = ["Classify the following ticket."]
+    """The user message: today's date, customer record, tool results and policies,
+    then the ticket text (untrusted), last so nothing after it can be mistaken for
+    it."""
+    parts = ["Classify the following ticket.", f"Today: {today.isoformat()}."]
     if customer is not None:
         parts.append(f"Customer: {customer.model_dump_json()}")
     if tool_calls:

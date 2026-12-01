@@ -93,7 +93,9 @@ def build_reply(message: Message, passages: Sequence[KnowledgePassage]) -> Reply
                     Citation(source=passage.source, ordinal=passage.ordinal, quotes=[])
                 )
             number = numbers[key]
-            citations[number - 1].quotes.append(location.cited_text)
+            quotes = citations[number - 1].quotes
+            if location.cited_text not in quotes:  # cited again: quoted once
+                quotes.append(location.cited_text)
             if number not in cited:
                 cited.append(number)
         parts.append(with_markers(block.text, cited))

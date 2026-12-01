@@ -30,6 +30,12 @@ processors:
       - context: span
         statements:
           - set(span.status.message, "")
+  # TraceVerde's gauges for self-hosted model servers: always empty with the API.
+  filter/unused_gauges:
+    error_mode: ignore
+    metrics:
+      metric:
+        - 'IsMatch(metric.name, "^gen_ai\\.server\\.")'
   # Last before the exporters: sends data in batches.
   batch: {}
 
@@ -127,7 +133,7 @@ service:
   pipelines:
     metrics:
       receivers: [otlp]
-      processors: [memory_limiter, batch]
+      processors: [memory_limiter, filter/unused_gauges, batch]
       exporters: [otlp_http/prometheus, debug]
     traces:
       receivers: [otlp]

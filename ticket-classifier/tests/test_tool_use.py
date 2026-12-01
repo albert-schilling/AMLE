@@ -146,14 +146,16 @@ FAILED = ToolCall(name="get_order_status", arguments={"order_id": "X"}, error="d
 def test_prompts_without_tool_calls_are_unchanged(make_ticket):
     ticket = make_ticket()
 
-    assert create_prompt(ticket, None, [], ()) == create_prompt(ticket, None, [])
+    assert create_prompt(ticket, None, [], (), today=TODAY) == create_prompt(
+        ticket, None, [], today=TODAY
+    )
     assert reply_content(ticket, None, LOW, [], (), (), today=TODAY) == reply_content(
         ticket, None, LOW, [], today=TODAY
     )
 
 
 def test_prompts_get_tool_results_as_data(make_ticket):
-    triage = create_prompt(make_ticket(), None, [], (CALL, FAILED))
+    triage = create_prompt(make_ticket(), None, [], (CALL, FAILED), today=TODAY)
     reply = reply_content(make_ticket(), None, LOW, [], (), (CALL, FAILED), today=TODAY)
 
     for text in (triage, reply[1]["text"]):

@@ -42,6 +42,16 @@ def test_cited_parts_get_numbers_in_order_of_first_use_and_a_source_list():
     assert reply.has_sources
 
 
+def test_a_quote_cited_twice_is_listed_once():
+    message = reply_message(
+        {"text": "Free. ", "cited": [(1, "Free over 50 euros.")]},
+        {"text": "Still free.", "cited": [(1, "Free over 50 euros.")]},
+    )
+
+    (citation,) = build_reply(message, PASSAGES).citations
+    assert citation.quotes == ["Free over 50 euros."]
+
+
 def test_one_part_citing_two_passages_gets_both_markers():
     message = reply_message(
         {"text": "Both apply.", "cited": [(0, "Refunds"), (1, "Free")]}
