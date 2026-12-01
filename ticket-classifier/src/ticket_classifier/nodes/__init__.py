@@ -1,6 +1,8 @@
-"""The workflow's nodes and routers, one file each."""
+"""The workflow's nodes and routers, one file each, and the runtime context they
+get."""
 
 from .choose_strategy import node_choose_strategy
+from .context import MissingContextError, WorkflowContext
 from .critique_retrieval import node_critique_retrieval
 from .draft_reply import node_draft_reply
 from .formulate_query import node_formulate_query
@@ -15,6 +17,8 @@ from .use_tools import node_use_tools
 from .write_memory import node_write_memory
 
 __all__ = [
+    "MissingContextError",
+    "WorkflowContext",
     "node_choose_strategy",
     "node_critique_retrieval",
     "node_draft_reply",

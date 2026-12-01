@@ -21,7 +21,7 @@ def choose_strategy(ticket: Ticket) -> RetrievalStrategy:
     settings = get_settings()
     try:
         output = get_client().messages.parse(
-            model=settings.strategy_model or settings.model,
+            model=settings.strategy_model_name,
             max_tokens=settings.strategy_max_tokens,
             system=STRATEGY_SYSTEM_PROMPT,
             messages=[{"role": "user", "content": strategy_prompt(ticket)}],

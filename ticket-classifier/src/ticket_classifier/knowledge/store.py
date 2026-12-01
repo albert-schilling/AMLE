@@ -10,12 +10,12 @@ import numpy as np
 import psycopg
 from pgvector.psycopg import register_vector
 from psycopg.rows import TupleRow
-from pydantic import SecretStr
 
 from ..config import Settings
+from ..database import open_database
 from ..models import KnowledgePassage
 from .chunking import chunk_corpus
-from .embedder import Embedder, fastembed_embedder
+from .embedder import Embedder
 
 EMBEDDING_DIMENSIONS = 384  # BAAI/bge-small-en-v1.5
 
@@ -53,10 +53,6 @@ CREATE INDEX IF NOT EXISTS knowledge_chunks_search_text
 """
 
 
-class KnowledgeDatabaseNotConfiguredError(RuntimeError):
-    """KNOWLEDGE_DATABASE_URL is not set."""
-
-
 class KnowledgeIndexMissingError(LookupError):
     """No index for this model and chunk setting: run ``make kb-index``."""
 
@@ -87,26 +83,13 @@ def create_schema(connection: psycopg.Connection) -> None:
 
 
 @contextmanager
-def open_knowledge_db(url: SecretStr | None) -> Generator[psycopg.Connection]:
-    """Connect, make sure the schema exists, commit on success, close after use."""
-    if url is None:
-        raise KnowledgeDatabaseNotConfiguredError(
-            "Set KNOWLEDGE_DATABASE_URL in .env, see .env.example"
-        )
-    with psycopg.connect(url.get_secret_value()) as connection:
-        create_schema(connection)
-        yield connection
-
-
-@contextmanager
 def open_knowledge_base(
-    settings: Settings, download: bool = False
+    settings: Settings, embedder: Embedder
 ) -> Generator[KnowledgeBase]:
-    """The knowledge base from the settings: local model, PostgreSQL connection."""
-
-    embedder = fastembed_embedder(download)
-
-    with open_knowledge_db(settings.knowledge_database_url) as connection:
+    """The knowledge base on its own connection, the schema made sure of. The block
+    is one transaction: committed on success."""
+    with open_database(settings.database_url) as connection:
+        create_schema(connection)
         yield KnowledgeBase(
             connection, embedder, settings.chunk_size, settings.chunk_overlap
         )

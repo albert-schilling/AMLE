@@ -16,13 +16,13 @@ from langgraph.runtime import Runtime
 from ticket_classifier.config import get_settings
 from ticket_classifier.models import Retrieval, initial_state
 from ticket_classifier.nodes import node_choose_strategy, route_by_strategy
+from ticket_classifier.nodes.context import MissingContextError
 from ticket_classifier.nodes.names import (
     CRITIQUE_RETRIEVAL,
     FORMULATE_QUERY,
     RETRIEVE_KNOWLEDGE,
 )
 from ticket_classifier.workflow.checkpoint import thread_config
-from ticket_classifier.workflow.context import MissingContextError
 from ticket_classifier.workflow.graph import build_workflow
 
 LOOP_NODES = {FORMULATE_QUERY, RETRIEVE_KNOWLEDGE, CRITIQUE_RETRIEVAL}

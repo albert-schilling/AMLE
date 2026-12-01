@@ -6,11 +6,11 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.runtime import Runtime
 
 from ticket_classifier.models import Retrieval, RetrievalStepError
+from ticket_classifier.nodes.context import MissingContextError
 from ticket_classifier.nodes.retrieve_knowledge import (
     node_retrieve_knowledge,
 )
 from ticket_classifier.workflow.checkpoint import thread_config
-from ticket_classifier.workflow.context import MissingContextError
 from ticket_classifier.workflow.graph import build_workflow
 from ticket_classifier.workflow.runner import run_ticket
 

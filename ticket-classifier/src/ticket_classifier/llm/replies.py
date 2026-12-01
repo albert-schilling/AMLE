@@ -42,7 +42,7 @@ def draft_reply(
     """
     settings = get_settings()
     message = get_client().messages.create(
-        model=settings.reply_model or settings.model,
+        model=settings.reply_model_name,
         max_tokens=settings.reply_max_tokens,
         system=REPLY_SYSTEM_PROMPT,
         messages=[

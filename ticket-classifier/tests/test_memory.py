@@ -16,8 +16,8 @@ from ticket_classifier.models import (
     memory_text,
 )
 from ticket_classifier.nodes import node_recall_memory, node_write_memory
+from ticket_classifier.nodes.context import MissingContextError
 from ticket_classifier.workflow.checkpoint import thread_config
-from ticket_classifier.workflow.context import MissingContextError
 from ticket_classifier.workflow.graph import build_workflow
 from ticket_classifier.workflow.runner import resume_ticket, run_ticket
 

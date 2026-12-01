@@ -6,9 +6,9 @@ from pydantic import ValidationError
 
 from ..config import Settings, get_settings
 from ..data import load_tickets
+from ..database import DatabaseNotConfiguredError
 from ..knowledge import (
     EmbeddingModelMissingError,
-    KnowledgeDatabaseNotConfiguredError,
     KnowledgeIndexMissingError,
     NoDocumentsError,
     results_table,
@@ -16,7 +16,7 @@ from ..knowledge import (
 )
 from ..observability import configure_logging, configure_telemetry, get_loggers
 from ..tools import ToolServerUnavailableError
-from ..workflow.runner import NotPausedError
+from ..workflow import NotPausedError
 from . import kb, tickets
 from .args import KbEvalArgs, KbIndexArgs, ResumeArgs, RunArgs, parse_args
 
@@ -72,7 +72,7 @@ def handle_run(args: RunArgs, settings: Settings) -> int:
         safe_log.error("%s", error)
         return 2
     except (
-        KnowledgeDatabaseNotConfiguredError,
+        DatabaseNotConfiguredError,
         EmbeddingModelMissingError,
         KnowledgeIndexMissingError,
     ) as error:
@@ -95,7 +95,7 @@ def handle_resume(args: ResumeArgs, settings: Settings) -> int:
     except NotPausedError as error:
         safe_log.error("%s", error)
         return 2
-    except (KnowledgeDatabaseNotConfiguredError, EmbeddingModelMissingError) as error:
+    except (DatabaseNotConfiguredError, EmbeddingModelMissingError) as error:
         safe_log.error("Database not ready: %s", type(error).__name__)
         logger.error("%s", error)
         return 2
@@ -110,7 +110,7 @@ def handle_kb_index(settings: Settings) -> int:
     """Index the knowledge base; 2 if the documents or the database are missing."""
     try:
         kb.index_knowledge(settings)
-    except (NoDocumentsError, KnowledgeDatabaseNotConfiguredError) as error:
+    except (NoDocumentsError, DatabaseNotConfiguredError) as error:
         safe_log.error("Cannot index the knowledge base: %s", type(error).__name__)
         logger.error("%s", error)
         return 2
@@ -129,7 +129,7 @@ def handle_kb_eval(args: KbEvalArgs, settings: Settings) -> int:
     except (
         OSError,
         ValidationError,
-        KnowledgeDatabaseNotConfiguredError,
+        DatabaseNotConfiguredError,
         EmbeddingModelMissingError,
     ) as error:
         safe_log.error("Cannot compare chunk settings: %s", type(error).__name__)

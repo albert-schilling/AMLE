@@ -3,7 +3,7 @@ from langgraph.runtime import Runtime
 from ..config import get_settings
 from ..models import TriageState, TriageUpdate
 from ..observability import get_loggers
-from ..workflow.context import WorkflowContext, require_context
+from .context import WorkflowContext, require_context
 from .names import FORMULATE_QUERY
 
 logger, safe_log = get_loggers(__name__)
@@ -17,7 +17,6 @@ def node_formulate_query(
     context = require_context(runtime, FORMULATE_QUERY)
     ticket = state["ticket"]
     retrieval = state["retrieval"]
-    settings = get_settings()
     attempt = retrieval.attempts + 1
 
     runtime.stream_writer(
@@ -25,7 +24,7 @@ def node_formulate_query(
             "event": "writing search query",
             "ticket_id": ticket.id,
             "attempt": attempt,
-            "model": settings.query_model or settings.model,
+            "model": get_settings().query_model_name,
         }
     )
     query = context.write_query(ticket, retrieval)

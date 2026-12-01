@@ -47,10 +47,11 @@ class Settings(BaseSettings):
         "service.namespace=amle,deployment.environment.name=local"
     )
 
-    # Knowledge base: policy documents, embedded locally, stored in PostgreSQL.
+    # PostgreSQL for the knowledge base and the customer memory.
     # postgresql://user:password@localhost:5432/knowledge, see database/.env.
-    # Needed only for the knowledge base.
-    knowledge_database_url: SecretStr | None = None
+    database_url: SecretStr | None = None
+
+    # Knowledge base: policy documents, embedded locally, stored in PostgreSQL.
     knowledge_base_path: Path = Path("data/knowledge_base")  # one .md file per policy
 
     embedding_model: str = "BAAI/bge-small-en-v1.5"
@@ -83,6 +84,23 @@ class Settings(BaseSettings):
         if self.chunk_overlap >= self.chunk_size:
             raise ValueError("chunk_overlap must be smaller than chunk_size")
         return self
+
+    # The model each call uses: its own setting, else MODEL. Decided only here.
+    @property
+    def reply_model_name(self) -> str:
+        return self.reply_model or self.model
+
+    @property
+    def query_model_name(self) -> str:
+        return self.query_model or self.model
+
+    @property
+    def strategy_model_name(self) -> str:
+        return self.strategy_model or self.model
+
+    @property
+    def tool_model_name(self) -> str:
+        return self.tool_model or self.model
 
 
 @cache

@@ -21,14 +21,14 @@ from ticket_classifier.models import (
     TicketClassification,
     ToolCall,
 )
-from ticket_classifier.tools import NoTools
-from ticket_classifier.workflow.context import (
+from ticket_classifier.nodes.context import (
     CustomerMemory,
     KnowledgeSearch,
     QueryWriter,
     StrategyChooser,
     WorkflowContext,
 )
+from ticket_classifier.tools import NoTools
 
 HIGH = TicketClassification(category="billing", priority="high")
 LOW = TicketClassification(category="billing", priority="low")
@@ -159,7 +159,6 @@ class FakeKnowledge:
         self.by_query = {}
         self.queries = []
         self.index_missing = False
-        self.embedder = KeywordEmbedder()  # handed to the (faked) memory store
 
     def require_index(self) -> int:
         if self.index_missing:

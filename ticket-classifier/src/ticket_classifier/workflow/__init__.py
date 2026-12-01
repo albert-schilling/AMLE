@@ -1,5 +1,29 @@
-"""The LangGraph workflow: the graph, its runtime context, running and saving runs.
+"""The LangGraph workflow: the graph, running tickets through it, saving runs.
 
-No re-exports here: ``graph`` imports ``nodes``, and the nodes import ``context``.
-Import the submodules directly.
+The rest of the app imports from here; only tests import the submodules directly.
 """
+
+from .checkpoint import open_checkpointer, thread_id
+from .graph import Workflow, build_workflow, write_mermaid
+from .runner import (
+    BatchResult,
+    NotPausedError,
+    resume_ticket,
+    run_all,
+    run_ticket,
+    to_classified_ticket,
+)
+
+__all__ = [
+    "BatchResult",
+    "NotPausedError",
+    "Workflow",
+    "build_workflow",
+    "open_checkpointer",
+    "resume_ticket",
+    "run_all",
+    "run_ticket",
+    "thread_id",
+    "to_classified_ticket",
+    "write_mermaid",
+]

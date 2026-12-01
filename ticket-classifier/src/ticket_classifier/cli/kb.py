@@ -8,6 +8,7 @@ from ..knowledge import (
     KnowledgeEvaluation,
     compare_chunk_settings,
     compare_thresholds,
+    fastembed_embedder,
     load_documents,
     load_questions,
     open_knowledge_base,
@@ -24,7 +25,7 @@ def index_knowledge(settings: Settings) -> BuildResult:
     """
     docs = load_documents(settings.knowledge_base_path)
 
-    with open_knowledge_base(settings, download=True) as knowledge:
+    with open_knowledge_base(settings, fastembed_embedder(download=True)) as knowledge:
         result = knowledge.build(docs)
 
     safe_log.info(
@@ -54,7 +55,7 @@ def evaluate_knowledge(
     docs = load_documents(settings.knowledge_base_path)
     questions = load_questions(settings.knowledge_questions_path)
 
-    with open_knowledge_base(settings) as knowledge:
+    with open_knowledge_base(settings, fastembed_embedder()) as knowledge:
         results = compare_chunk_settings(knowledge, docs, questions, chunk_settings)
         knowledge.build(docs)  # the configured index; skipped if unchanged
         threshold_results = compare_thresholds(knowledge.search, questions, thresholds)

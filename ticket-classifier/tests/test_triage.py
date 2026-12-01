@@ -1,5 +1,6 @@
 import pytest
 from helpers import LOW, REFUND_PASSAGE, retrieved
+from langgraph.runtime import Runtime
 
 from ticket_classifier.config import get_settings
 from ticket_classifier.llm import TriageError
@@ -17,7 +18,8 @@ def test_calls_the_model_with_prompt_and_schema(model, make_ticket):
             "customer": None,
             "tool_use": ToolUse(),
             "retrieval": retrieved(),
-        }
+        },
+        Runtime(),
     )
 
     kwargs = model.call_args.kwargs
@@ -38,7 +40,8 @@ def test_no_parsed_output_raises(model, make_ticket):
                 "customer": None,
                 "tool_use": ToolUse(),
                 "retrieval": retrieved(),
-            }
+            },
+            Runtime(),
         )
 
 
@@ -71,7 +74,8 @@ def test_retrieved_passages_reach_the_prompt(model, make_ticket):
             "customer": None,
             "tool_use": ToolUse(),
             "retrieval": retrieved(REFUND_PASSAGE),
-        }
+        },
+        Runtime(),
     )
 
     assert REFUND_PASSAGE.text in model.call_args.kwargs["messages"][0]["content"]

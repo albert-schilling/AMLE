@@ -9,10 +9,8 @@ from helpers import KeywordEmbedder
 from pydantic import SecretStr
 
 from ticket_classifier.config import Settings
-from ticket_classifier.knowledge import (
-    EMBEDDING_DIMENSIONS,
-    KnowledgeDatabaseNotConfiguredError,
-)
+from ticket_classifier.database import DatabaseNotConfiguredError
+from ticket_classifier.knowledge import EMBEDDING_DIMENSIONS
 from ticket_classifier.memory.store import (
     MemoryStore,
     create_memory_schema,
@@ -42,9 +40,9 @@ def recall(store, customer_id, query, exclude="T-now", k=3, min_score=0.5):
 
 
 def test_missing_database_url_names_the_fix(embedder):
-    settings = Settings(knowledge_database_url=None)
+    settings = Settings(database_url=None)
 
-    with pytest.raises(KnowledgeDatabaseNotConfiguredError, match="KNOWLEDGE_DATA"):
+    with pytest.raises(DatabaseNotConfiguredError, match="DATABASE_URL"):
         with open_memory_store(settings, embedder):
             pass
 
@@ -132,10 +130,10 @@ def test_query_without_known_words_recalls_nothing(store):
 
 @postgres
 def test_written_memory_is_saved_at_once_and_seen_by_a_new_connection(embedder):
-    url = os.environ.get("KNOWLEDGE_TEST_DATABASE_URL")
+    url = os.environ.get("TEST_DATABASE_URL")
     if not url:
-        pytest.skip("needs KNOWLEDGE_TEST_DATABASE_URL, run make test-db")
-    settings = Settings(knowledge_database_url=SecretStr(url))
+        pytest.skip("needs TEST_DATABASE_URL, run make test-db")
+    settings = Settings(database_url=SecretStr(url))
     customer = f"test-{uuid.uuid4()}"  # committed for real, so unique and removed
     try:
         with open_memory_store(settings, embedder) as store:

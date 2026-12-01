@@ -16,14 +16,14 @@ get_customer → recall_memory → use_tools → choose_strategy → (retrieval)
 - **Server:** `services/order_status_server.py`, outside the package: `FastMCP`, one
   typed tool `get_order_status(order_id: str)`, data in `fixtures/orders.json`. An
   unknown id returns `{"found": false, ...}`. The type hints are the schema.
-- **Client:** `tools/mcp_client.py`. `McpTools` reads the tool list once and offers
+- **Client:** `tools/mcp_tools.py` and `tools/session.py`. `McpTools` reads the tool list once and offers
   it in Anthropic shape (`inputSchema` → `input_schema`, a rename). `call` returns a
   `ToolCall` with a result or an error, never raises: unknown tool, raised tool,
   invalid arguments and timeout are all errors as data.
 - **One session per command:** the async MCP client runs in an AnyIO blocking portal
   (an event loop in a thread); sync code calls into it. The stdio server starts once,
   with only the SDK's safe environment: no API key. `stdio_connect` for real runs,
-  `in_memory_connect` for tests.
+  a connection to an in-memory server in the tests.
 - **Startup checked:** a server that does not start raises
   `ToolServerUnavailableError`; `run` and `resume` stop with exit code 2 before the
   first ticket.
@@ -63,7 +63,7 @@ and the session is pooled.
 
 ## Tests
 
-- `test_mcp_client.py`, against a `FastMCP` server in the test, no subprocess: the
+- `test_mcp_tools.py`, against a `FastMCP` server in the test, no subprocess: the
   schema in Anthropic shape; a result; not-found is data; a non-object result is
   wrapped; a raising tool, invalid arguments, an unknown tool and a timeout are
   errors, and the session survives the timeout; a server that does not start is named;

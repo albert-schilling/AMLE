@@ -3,10 +3,10 @@ import pytest
 
 from ticket_classifier.cli import main
 from ticket_classifier.cli.tickets import MissingApiKeyError
+from ticket_classifier.database import DatabaseNotConfiguredError
 from ticket_classifier.knowledge import (
     ChunkSettingResult,
     EmbeddingModelMissingError,
-    KnowledgeDatabaseNotConfiguredError,
     KnowledgeEvaluation,
     KnowledgeIndexMissingError,
     NoDocumentsError,
@@ -86,7 +86,7 @@ def test_resume_returns_2_without_paused_run(resume):
 @pytest.mark.parametrize(
     "error",
     [
-        KnowledgeDatabaseNotConfiguredError("Set KNOWLEDGE_DATABASE_URL"),
+        DatabaseNotConfiguredError("Set DATABASE_URL"),
         psycopg.OperationalError("connection refused"),
         EmbeddingModelMissingError("Run: make kb-index"),
     ],
@@ -116,7 +116,7 @@ def test_run_without_api_key_returns_2(run, write_tickets):
 @pytest.mark.parametrize(
     "error",
     [
-        KnowledgeDatabaseNotConfiguredError("Set KNOWLEDGE_DATABASE_URL"),
+        DatabaseNotConfiguredError("Set DATABASE_URL"),
         psycopg.OperationalError("connection refused"),
         EmbeddingModelMissingError("Run: make kb-index"),
         KnowledgeIndexMissingError("Run: make kb-index"),
@@ -142,7 +142,7 @@ def test_kb_index_returns_0(index_knowledge):
     "error",
     [
         NoDocumentsError("No .md files in data/knowledge_base"),
-        KnowledgeDatabaseNotConfiguredError("Set KNOWLEDGE_DATABASE_URL"),
+        DatabaseNotConfiguredError("Set DATABASE_URL"),
         psycopg.OperationalError("connection refused"),
     ],
 )
@@ -185,7 +185,7 @@ def test_kb_eval_prints_both_tables(evaluate, capsys):
     "error",
     [
         FileNotFoundError("no questions file"),
-        KnowledgeDatabaseNotConfiguredError("Set KNOWLEDGE_DATABASE_URL"),
+        DatabaseNotConfiguredError("Set DATABASE_URL"),
         EmbeddingModelMissingError("Run: make kb-index"),
         psycopg.OperationalError("connection refused"),
     ],

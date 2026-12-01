@@ -18,7 +18,6 @@ from ..models import (
     ToolUse,
     TriageState,
 )
-from ..workflow.checkpoint import thread_config
 from .logs import TICKET_LOG_FIELDS
 
 TicketStatus = Literal["finished", "paused", "failed"]
@@ -29,16 +28,17 @@ tracer = trace.get_tracer(__name__)
 
 @contextmanager
 def ticket_span(
-    ticket_id: str, run_mode: Literal["run", "resume"]
+    ticket_id: str, run_mode: Literal["run", "resume"], *, thread_id: str
 ) -> Generator[trace.Span]:
     """One ticket's work: a span with its ids, which its log records get too.
+    ``thread_id`` is the ticket's saved thread (``workflow.checkpoint.thread_id``).
 
     The span name has no ticket id: Tempo turns span names into a metric label.
     """
 
     fields = {
         "ticket_id": ticket_id,
-        "thread_id": thread_config(ticket_id)["configurable"]["thread_id"],
+        "thread_id": thread_id,
     }
     attributes = {**fields, "run_mode": run_mode}
 

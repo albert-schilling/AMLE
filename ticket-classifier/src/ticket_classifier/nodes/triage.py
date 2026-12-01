@@ -1,22 +1,15 @@
-from typing import Any
-
-from langgraph.types import StreamWriter
+from langgraph.runtime import Runtime
 
 from ..config import get_settings
 from ..llm import classify_ticket
 from ..models import TriageState, TriageUpdate
+from .context import WorkflowContext
 
 
-def ignore_event(event: Any) -> None:
-    """Default stream writer: drop the event when the node runs outside a graph."""
-
-
-def node_triage(
-    state: TriageState, writer: StreamWriter = ignore_event
-) -> TriageUpdate:
+def node_triage(state: TriageState, runtime: Runtime[WorkflowContext]) -> TriageUpdate:
     """Classify the ticket: category and priority. Raises ``TriageError``."""
     ticket = state["ticket"]
-    writer(
+    runtime.stream_writer(
         {
             "event": "calling model",
             "ticket_id": ticket.id,

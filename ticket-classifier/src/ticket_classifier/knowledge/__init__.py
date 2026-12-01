@@ -5,7 +5,7 @@ import those directly.
 """
 
 from .documents import NoDocumentsError, load_documents
-from .embedder import Embedder, EmbeddingModelMissingError
+from .embedder import Embedder, EmbeddingModelMissingError, fastembed_embedder
 from .evaluation import (
     ChunkSettingResult,
     KnowledgeEvaluation,
@@ -20,7 +20,6 @@ from .evaluation import (
 from .store import (
     EMBEDDING_DIMENSIONS,
     BuildResult,
-    KnowledgeDatabaseNotConfiguredError,
     KnowledgeIndexMissingError,
     open_knowledge_base,
 )
@@ -31,7 +30,6 @@ __all__ = [
     "ChunkSettingResult",
     "Embedder",
     "EmbeddingModelMissingError",
-    "KnowledgeDatabaseNotConfiguredError",
     "KnowledgeEvaluation",
     "KnowledgeIndexMissingError",
     "NoDocumentsError",
@@ -39,6 +37,7 @@ __all__ = [
     "ThresholdResult",
     "compare_chunk_settings",
     "compare_thresholds",
+    "fastembed_embedder",
     "load_documents",
     "load_questions",
     "open_knowledge_base",

@@ -1,6 +1,7 @@
 """The reply node alone and in the real graph; the API is faked."""
 
 from helpers import HIGH, REFUND_PASSAGE, reply_message, retrieved
+from langgraph.runtime import Runtime
 
 from ticket_classifier.config import get_settings
 from ticket_classifier.llm.prompts import REPLY_SYSTEM_PROMPT
@@ -27,7 +28,7 @@ def test_sends_the_passages_as_search_results_and_returns_the_reply(
         {"text": "Refunds take 5 days.", "cited": [(0, "Refunds take 5")]}
     )
 
-    update = node_draft_reply(state(make_ticket, REFUND_PASSAGE))
+    update = node_draft_reply(state(make_ticket, REFUND_PASSAGE), Runtime())
 
     kwargs = reply_api.call_args.kwargs
     assert kwargs["system"] == REPLY_SYSTEM_PROMPT
@@ -38,7 +39,7 @@ def test_sends_the_passages_as_search_results_and_returns_the_reply(
 
 
 def test_without_passages_sends_no_search_results(reply_api, make_ticket):
-    update = node_draft_reply(state(make_ticket))
+    update = node_draft_reply(state(make_ticket), Runtime())
 
     content = reply_api.call_args.kwargs["messages"][0]["content"]
     assert [block["type"] for block in content] == ["text", "text"]
@@ -48,13 +49,13 @@ def test_without_passages_sends_no_search_results(reply_api, make_ticket):
 def test_uses_reply_model_and_falls_back_to_model(reply_api, make_ticket, monkeypatch):
     monkeypatch.setenv("MODEL", "triage-model")
     monkeypatch.setenv("REPLY_MAX_TOKENS", "321")
-    node_draft_reply(state(make_ticket))
+    node_draft_reply(state(make_ticket), Runtime())
     assert reply_api.call_args.kwargs["model"] == "triage-model"
     assert reply_api.call_args.kwargs["max_tokens"] == 321
 
     monkeypatch.setenv("REPLY_MODEL", "reply-model")
     get_settings.cache_clear()
-    node_draft_reply(state(make_ticket))
+    node_draft_reply(state(make_ticket), Runtime())
     assert reply_api.call_args.kwargs["model"] == "reply-model"
 
 

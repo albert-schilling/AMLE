@@ -21,9 +21,9 @@ def test_overlap_below_chunk_size_is_accepted(monkeypatch):
 
 
 def test_database_url_is_hidden_when_printed(monkeypatch):
-    monkeypatch.setenv("KNOWLEDGE_DATABASE_URL", "postgresql://u:secret@localhost/db")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:secret@localhost/db")
 
     settings = Settings()
 
     assert "secret" not in repr(settings)
-    assert "secret" in settings.knowledge_database_url.get_secret_value()
+    assert "secret" in settings.database_url.get_secret_value()

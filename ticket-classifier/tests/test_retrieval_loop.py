@@ -23,8 +23,8 @@ from ticket_classifier.nodes import (
     node_formulate_query,
     route_after_critique,
 )
+from ticket_classifier.nodes.context import MissingContextError
 from ticket_classifier.workflow.checkpoint import thread_config
-from ticket_classifier.workflow.context import MissingContextError
 from ticket_classifier.workflow.graph import build_workflow
 from ticket_classifier.workflow.runner import run_ticket
 

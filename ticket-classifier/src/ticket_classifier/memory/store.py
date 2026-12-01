@@ -10,11 +10,8 @@ import psycopg
 from pgvector.psycopg import register_vector
 
 from ..config import Settings
-from ..knowledge import (
-    EMBEDDING_DIMENSIONS,
-    Embedder,
-    KnowledgeDatabaseNotConfiguredError,
-)
+from ..database import open_database
+from ..knowledge import EMBEDDING_DIMENSIONS, Embedder
 from ..models import Memory
 
 # Primary key (customer_id, ticket_id): one memory per ticket, so a rerun or a
@@ -43,17 +40,12 @@ def create_memory_schema(connection: psycopg.Connection) -> None:
 
 @contextmanager
 def open_memory_store(settings: Settings, embedder: Embedder) -> Generator[MemoryStore]:
-    """The memory store in the knowledge database, on its own connection.
+    """The memory store in the shared database, on its own connection.
 
     Autocommit: a memory is saved the moment it is written, so a batch that fails
     later keeps it. Its ticket is finished by then and never writes it again.
     """
-    url = settings.knowledge_database_url
-    if url is None:
-        raise KnowledgeDatabaseNotConfiguredError(
-            "Set KNOWLEDGE_DATABASE_URL in .env, see .env.example"
-        )
-    with psycopg.connect(url.get_secret_value(), autocommit=True) as connection:
+    with open_database(settings.database_url, autocommit=True) as connection:
         create_memory_schema(connection)
         yield MemoryStore(connection, embedder)
 

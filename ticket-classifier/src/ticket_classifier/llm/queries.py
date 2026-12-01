@@ -23,7 +23,7 @@ def write_query(ticket: Ticket, retrieval: Retrieval) -> str:
 
     try:
         output = get_client().messages.parse(
-            model=settings.query_model or settings.model,
+            model=settings.query_model_name,
             max_tokens=settings.query_max_tokens,
             system=system,
             messages=[{"role": "user", "content": content}],

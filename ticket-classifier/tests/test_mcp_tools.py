@@ -1,15 +1,30 @@
 """The MCP client against a server in this process: no subprocess, no network."""
 
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import timedelta
 
 import anyio
 import pytest
+from mcp import ClientSession
 from mcp.server.fastmcp import FastMCP
+from mcp.shared.memory import create_connected_server_and_client_session
 
 from ticket_classifier.config import Settings
-from ticket_classifier.tools import NoTools, ToolServerUnavailableError, open_mcp_tools
-from ticket_classifier.tools.mcp_client import in_memory_connect, open_tools
+from ticket_classifier.tools import NoTools, ToolServerUnavailableError, open_tools
+from ticket_classifier.tools.session import Connect, open_session
+
+
+def in_memory_connect(server: FastMCP, timeout: timedelta) -> Connect:
+    """A connection to a server in this process, like ``stdio_connect`` for a
+    subprocess."""
+
+    def connect() -> AbstractAsyncContextManager[ClientSession]:
+        return create_connected_server_and_client_session(
+            server, read_timeout_seconds=timeout
+        )
+
+    return connect
+
 
 server = FastMCP("test-orders")
 
@@ -39,7 +54,7 @@ async def slow_lookup() -> str:
 
 @pytest.fixture
 def tools():
-    with open_tools(in_memory_connect(server, timedelta(seconds=0.2))) as opened:
+    with open_session(in_memory_connect(server, timedelta(seconds=0.2))) as opened:
         yield opened
 
 
@@ -101,17 +116,17 @@ def test_a_server_that_does_not_start_names_the_problem():
         yield
 
     with pytest.raises(ToolServerUnavailableError, match="OSError: no such command"):
-        with open_tools(broken):
+        with open_session(broken):
             pass
 
 
 def test_errors_of_the_caller_pass_through_unchanged():
     with pytest.raises(OSError, match="disk full"):
-        with open_tools(in_memory_connect(server, timedelta(seconds=1))):
+        with open_session(in_memory_connect(server, timedelta(seconds=1))):
             raise OSError("disk full")
 
 
 def test_without_server_command_there_are_no_tools():
-    with open_mcp_tools(Settings(mcp_server_command=None)) as tools:
+    with open_tools(Settings(mcp_server_command=None)) as tools:
         assert isinstance(tools, NoTools)
         assert tools.schemas() == []

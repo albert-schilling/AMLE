@@ -23,8 +23,8 @@ ARGUMENTS = TypeAdapter(dict[str, JsonValue])
 
 
 class ToolProvider(Protocol):
-    """Tools the model may call; ``tools.McpTools`` reaches an MCP server, tests use
-    a fake."""
+    """Tools the model may call; ``tools.mcp_tools.McpTools`` reaches an MCP server,
+    tests use a fake."""
 
     def schemas(self) -> list[ToolParam]: ...
 
@@ -50,7 +50,7 @@ def use_tools(ticket: Ticket, tools: ToolProvider) -> ToolUse:
 
     while len(calls) < settings.tool_max_calls:
         response = get_client().messages.create(
-            model=settings.tool_model or settings.model,
+            model=settings.tool_model_name,
             max_tokens=settings.tool_max_tokens,
             system=TOOL_SYSTEM_PROMPT,
             tools=schemas,

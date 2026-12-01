@@ -4,7 +4,7 @@ from ..config import get_settings
 from ..llm import use_tools
 from ..models import ToolUse, TriageState, TriageUpdate
 from ..observability import get_loggers
-from ..workflow.context import WorkflowContext, require_context
+from .context import WorkflowContext, require_context
 from .names import USE_TOOLS
 
 logger, safe_log = get_loggers(__name__)
@@ -29,7 +29,7 @@ def node_use_tools(
         {
             "event": "calling tools",
             "ticket_id": ticket.id,
-            "model": settings.tool_model or settings.model,
+            "model": settings.tool_model_name,
         }
     )
 

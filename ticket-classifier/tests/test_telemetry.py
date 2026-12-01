@@ -156,7 +156,7 @@ def test_attaching_twice_keeps_one_handler(exported_logs):
 
 def test_log_inside_ticket_span_gets_ticket_ids(exported_logs):
     log = logging.getLogger("ticket_classifier.runner")
-    with ticket_span("T-3", "run"):
+    with ticket_span("T-3", "run", thread_id="T-3"):
         log.warning("inside", extra=EXPORT_LOG)
     log.warning("outside", extra=EXPORT_LOG)
 
@@ -168,7 +168,7 @@ def test_log_inside_ticket_span_gets_ticket_ids(exported_logs):
 
 def test_ticket_ids_are_cleared_after_an_error(exported_logs):
     log = logging.getLogger("ticket_classifier.runner")
-    with pytest.raises(ValueError), ticket_span("T-3", "run"):
+    with pytest.raises(ValueError), ticket_span("T-3", "run", thread_id="T-3"):
         raise ValueError("boom")
     log.warning("after", extra=EXPORT_LOG)
 

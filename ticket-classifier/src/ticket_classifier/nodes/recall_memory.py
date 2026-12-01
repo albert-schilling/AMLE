@@ -3,7 +3,7 @@ from langgraph.runtime import Runtime
 from ..config import get_settings
 from ..models import Recall, TriageState, TriageUpdate
 from ..observability import get_loggers
-from ..workflow.context import WorkflowContext, require_context
+from .context import WorkflowContext, require_context
 from .names import RECALL_MEMORY
 
 logger, safe_log = get_loggers(__name__)

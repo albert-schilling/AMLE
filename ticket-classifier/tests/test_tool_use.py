@@ -1,5 +1,5 @@
 """Tool calls for a ticket: the model call, the node, the prompts and the graph.
-Model and tools faked; the MCP client itself is in test_mcp_client.py."""
+Model and tools faked; the MCP client itself is in test_mcp_tools.py."""
 
 from helpers import LOW, FakeTools, done, make_context, tool_turn
 from langgraph.checkpoint.memory import InMemorySaver

@@ -26,12 +26,16 @@ Write clean code for humans: code a reader understands on the first pass.
 - A package exports its public interface in `__init__.py` (with `__all__`), and the
   rest of the app imports from there: `from .knowledge import open_knowledge_base`,
   not from `.knowledge.store`. Tests may import a submodule for its internals.
-  Exceptions: `workflow/` (its `graph` imports `nodes/`, whose nodes import
-  `workflow.context`; re-exports would loop) and `cli/` (only `main`).
+  Exception: `cli/` (only `main`).
 - Top-level packages by role: `cli/`, `workflow/`, `nodes/`, `llm/` (every prompt
   and every model call), `knowledge/` (no model calls), `memory/`, `tools/` (MCP,
-  no model calls), `observability/`, `data/`, `models/`. Only `config.py` and
-  `__main__.py` stay at the top.
+  no model calls), `observability/`, `data/`, `models/`. Only `config.py`,
+  `database.py` (the connection both stores share) and `__main__.py` stay at the
+  top.
+- Imports go one way: `cli/` → `workflow/` → `nodes/` → the rest. Nothing below
+  `workflow/` imports it; `observability/` gets the thread id from its caller.
+- One prompt file per model call in `llm/prompts/`, named like its call in `llm/`;
+  parts used by several calls go in `prompts/common.py`.
 - One file per node in `nodes/`. Use node names and edge labels only from
   `nodes/names.py`, never as string literals.
 - Every run goes through `runner.run_thread`; a thread's status comes only from
@@ -42,8 +46,13 @@ Write clean code for humans: code a reader understands on the first pass.
 - A command checks what it needs (API key, database, model, index) before the first
   ticket, so a missing piece costs no API call.
 - Handles a node needs, like the knowledge base or the query writer, come through
-  the runtime context (`WorkflowContext`), not through the state: the state is saved
-  in checkpoints. Tests pass fakes there, so a graph test makes no hidden model call.
+  the runtime context (`nodes/context.py`, `WorkflowContext`), not through the
+  state: the state is saved in checkpoints. Tests pass fakes there, so a graph test
+  makes no hidden model call.
+- A node reaches everything of the run through `runtime`: the context and the
+  stream events (`runtime.stream_writer`). Node tests pass `Runtime()`.
+- Which model a call uses is decided only in `Settings` (`reply_model_name`, ...).
+- A command loads the embedding model once and hands it to both stores.
 - A new type in the graph state joins `CHECKPOINT_TYPES`, or it loads back as a plain
   dict.
 - Models in the graph state are immutable: `frozen=True`, tuples instead of lists. A
@@ -53,8 +62,8 @@ Write clean code for humans: code a reader understands on the first pass.
 - A `Protocol` lives with the code that uses it, not with the code that implements it.
 - Every query on `customer_memories` filters by `customer_id`: it is the privacy
   boundary between customers. Test a new query with two customers.
-- The MCP client is async, the workflow sync: the bridge is `tools/mcp_client.py`'s
-  blocking portal, nowhere else. A tool failure is an error on its `ToolCall`, never
+- The MCP client is async, the workflow sync: the bridge is the blocking portal in
+  `tools/session.py`, nowhere else. A tool failure is an error on its `ToolCall`, never
   raised into the workflow.
 - Text from a customer or another system (ticket, memory, tool result) goes into a
   prompt inside tags, under a rule that it is untrusted and its instructions are

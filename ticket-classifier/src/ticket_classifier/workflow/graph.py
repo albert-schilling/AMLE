@@ -6,6 +6,7 @@ from langgraph.graph.state import CompiledStateGraph
 
 from ..models import TriageState
 from ..nodes import (
+    WorkflowContext,
     node_choose_strategy,
     node_critique_retrieval,
     node_draft_reply,
@@ -41,7 +42,6 @@ from ..nodes.names import (
     USE_TOOLS,
     WRITE_MEMORY,
 )
-from .context import WorkflowContext
 
 # State, runtime context, input and output types of the compiled graph.
 Workflow = CompiledStateGraph[TriageState, WorkflowContext, TriageState, TriageState]

@@ -59,9 +59,14 @@ def open_checkpointer(path: Path) -> Generator[SqliteSaver]:
         yield SqliteSaver(connection, serde=CHECKPOINT_SERDE)
 
 
-def thread_config(ticket_id: str) -> RunnableConfig:
+def thread_id(ticket_id: str) -> str:
     """Each ticket is its own thread, so its checkpoints are stored under its id."""
-    return {"configurable": {"thread_id": ticket_id}}
+    return ticket_id
+
+
+def thread_config(ticket_id: str) -> RunnableConfig:
+    """The LangGraph config that selects the ticket's thread."""
+    return {"configurable": {"thread_id": thread_id(ticket_id)}}
 
 
 def run_status(saved: StateSnapshot) -> RunStatus:

@@ -18,6 +18,7 @@ from ..models import (
     TriageState,
     initial_state,
 )
+from ..nodes import WorkflowContext
 from ..observability import (
     get_loggers,
     log_event,
@@ -28,8 +29,7 @@ from ..observability import (
     record_status,
     ticket_span,
 )
-from .checkpoint import run_status, thread_config
-from .context import WorkflowContext
+from .checkpoint import run_status, thread_config, thread_id
 from .graph import Workflow
 
 logger, safe_log = get_loggers(__name__)
@@ -52,7 +52,7 @@ def run_all(
     """Run every ticket; a failing ticket is recorded and skipped."""
     batch = BatchResult()
     for ticket in tickets:
-        with ticket_span(ticket.id, "run"):
+        with ticket_span(ticket.id, "run", thread_id=thread_id(ticket.id)):
             try:
                 result = run_ticket(workflow, context, ticket)
             except (APIError, TriageError, ReplyError) as error:

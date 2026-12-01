@@ -10,11 +10,9 @@ from ticket_classifier.knowledge.store import (
     BuildResult,
     EmbeddingDimensionsError,
     KnowledgeBase,
-    KnowledgeDatabaseNotConfiguredError,
     KnowledgeIndexMissingError,
     corpus_hash,
     create_schema,
-    open_knowledge_db,
 )
 
 postgres = pytest.mark.postgres
@@ -33,12 +31,6 @@ def add_chunk(connection, index_id, vector):
         "INSERT INTO knowledge_chunks VALUES (%s, 'a.md', 0, 'text', %s)",
         (index_id, vector),
     )
-
-
-def test_missing_database_url_names_the_fix():
-    with pytest.raises(KnowledgeDatabaseNotConfiguredError, match="KNOWLEDGE_DATA"):
-        with open_knowledge_db(None):
-            pass
 
 
 @postgres
@@ -309,10 +301,9 @@ def test_index_knowledge_builds_from_the_settings(
     monkeypatch.setenv("CHUNK_SIZE", "10")
     monkeypatch.setenv("CHUNK_OVERLAP", "0")
     mocker.patch(
-        "ticket_classifier.knowledge.store.fastembed_embedder",
-        return_value=KeywordEmbedder(),
+        "ticket_classifier.cli.kb.fastembed_embedder", return_value=KeywordEmbedder()
     )
-    open_db = mocker.patch("ticket_classifier.knowledge.store.open_knowledge_db")
+    open_db = mocker.patch("ticket_classifier.knowledge.store.open_database")
     open_db.return_value.__enter__.return_value = knowledge_db
     create_schema(knowledge_db)
 

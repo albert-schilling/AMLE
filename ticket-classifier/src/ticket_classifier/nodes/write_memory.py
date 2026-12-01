@@ -2,7 +2,7 @@ from langgraph.runtime import Runtime
 
 from ..models import Outcome, TriageState, TriageUpdate, memory_text
 from ..observability import get_loggers
-from ..workflow.context import WorkflowContext, require_context
+from .context import WorkflowContext, require_context
 from .names import WRITE_MEMORY
 
 logger, safe_log = get_loggers(__name__)

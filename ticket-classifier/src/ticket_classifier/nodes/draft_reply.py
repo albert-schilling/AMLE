@@ -1,24 +1,28 @@
-from langgraph.types import StreamWriter
+from langgraph.runtime import Runtime
 
 from ..config import get_settings
 from ..llm import draft_reply
 from ..models import TriageState, TriageUpdate
 from ..observability import get_loggers
-from .triage import ignore_event
+from .context import WorkflowContext
 
 logger, safe_log = get_loggers(__name__)
 
 
 def node_draft_reply(
-    state: TriageState, writer: StreamWriter = ignore_event
+    state: TriageState, runtime: Runtime[WorkflowContext]
 ) -> TriageUpdate:
     """Draft a reply from the policy passages, with citations. Raises ``ReplyError``."""
-    settings = get_settings()
     ticket = state["ticket"]
     passages = state["retrieval"].passages
-    model = settings.reply_model or settings.model
 
-    writer({"event": "drafting reply", "ticket_id": ticket.id, "model": model})
+    runtime.stream_writer(
+        {
+            "event": "drafting reply",
+            "ticket_id": ticket.id,
+            "model": get_settings().reply_model_name,
+        }
+    )
 
     reply = draft_reply(
         ticket,

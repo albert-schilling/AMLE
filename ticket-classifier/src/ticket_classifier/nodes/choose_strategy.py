@@ -3,7 +3,7 @@ from langgraph.runtime import Runtime
 from ..config import get_settings
 from ..models import TriageState, TriageUpdate
 from ..observability import get_loggers
-from ..workflow.context import WorkflowContext, require_context
+from .context import WorkflowContext, require_context
 from .names import CHOOSE_STRATEGY
 
 logger, safe_log = get_loggers(__name__)
@@ -21,7 +21,7 @@ def node_choose_strategy(
         {
             "event": "choosing retrieval strategy",
             "ticket_id": ticket.id,
-            "model": settings.strategy_model or settings.model,
+            "model": settings.strategy_model_name,
         }
     )
     strategy = context.choose_strategy(ticket)

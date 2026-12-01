@@ -5,16 +5,23 @@ from contextlib import contextmanager
 
 from ..config import Settings
 from ..data import merge_results, save_results
-from ..knowledge import open_knowledge_base
+from ..knowledge import fastembed_embedder, open_knowledge_base
 from ..llm import choose_strategy, write_query
 from ..memory import open_memory_store
 from ..models import ClassifiedTicket, HumanAnswer, Ticket
+from ..nodes import WorkflowContext
 from ..observability import get_loggers, ticket_span
-from ..tools import open_mcp_tools
-from ..workflow.checkpoint import open_checkpointer
-from ..workflow.context import WorkflowContext
-from ..workflow.graph import build_workflow, write_mermaid
-from ..workflow.runner import BatchResult, resume_ticket, run_all, to_classified_ticket
+from ..tools import open_tools
+from ..workflow import (
+    BatchResult,
+    build_workflow,
+    open_checkpointer,
+    resume_ticket,
+    run_all,
+    thread_id,
+    to_classified_ticket,
+    write_mermaid,
+)
 
 logger, safe_log = get_loggers(__name__)
 
@@ -30,15 +37,17 @@ def open_workflow_context(
     """Knowledge base, memory store, tools and model calls for a run, open while
     it lasts.
 
-    Both stores share the database and the embedding model. The MCP server, if
+    The embedding model is loaded once, for both stores. The MCP server, if
     configured, is started once here.
     """
-    with open_knowledge_base(settings) as knowledge:
+    embedder = fastembed_embedder()
+
+    with open_knowledge_base(settings, embedder) as knowledge:
         if require_index:
             knowledge.require_index()
         with (
-            open_memory_store(settings, knowledge.embedder) as memory,
-            open_mcp_tools(settings) as tools,
+            open_memory_store(settings, embedder) as memory,
+            open_tools(settings) as tools,
         ):
             yield WorkflowContext(
                 knowledge=knowledge,
@@ -93,7 +102,7 @@ def resume(
     Returns None if the run pauses again. Raises ``NotPausedError`` if the ticket has
     no paused run. Needs the database: the finished ticket is remembered.
     """
-    with ticket_span(ticket_id, "resume"):
+    with ticket_span(ticket_id, "resume", thread_id=thread_id(ticket_id)):
         with (
             open_workflow_context(settings, require_index=False) as context,
             open_checkpointer(settings.checkpoint_path) as checkpointer,

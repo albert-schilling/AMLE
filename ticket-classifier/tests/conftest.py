@@ -8,6 +8,7 @@ from helpers import (
     FakeKnowledge,
     FakeMemory,
     FakeTools,
+    KeywordEmbedder,
     always,
     echo_query,
     reply_message,
@@ -20,7 +21,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from ticket_classifier.config import get_settings
 from ticket_classifier.data import customers
 from ticket_classifier.models import Ticket
-from ticket_classifier.workflow.context import WorkflowContext
+from ticket_classifier.nodes.context import WorkflowContext
 
 CUSTOMERS = {
     "1001": {
@@ -86,8 +87,13 @@ def write_tickets(tmp_path):
 
 @pytest.fixture
 def knowledge(mocker):
-    """A fake knowledge base, also used by the commands instead of PostgreSQL."""
+    """A fake knowledge base, also used by the commands instead of PostgreSQL, and
+    a keyword embedder instead of the local model."""
     fake = FakeKnowledge()
+    mocker.patch(
+        "ticket_classifier.cli.tickets.fastembed_embedder",
+        return_value=KeywordEmbedder(),
+    )
     opened = mocker.patch("ticket_classifier.cli.tickets.open_knowledge_base")
     opened.return_value.__enter__.return_value = fake
     return fake
@@ -107,7 +113,7 @@ def tools(mocker):
     """A fake tool provider with no tools, also used by the commands: no MCP server,
     no tool call. Add answers (``tools.answers["name"] = {...}``) to offer a tool."""
     fake = FakeTools()
-    opened = mocker.patch("ticket_classifier.cli.tickets.open_mcp_tools")
+    opened = mocker.patch("ticket_classifier.cli.tickets.open_tools")
     opened.return_value.__enter__.return_value = fake
     return fake
 
@@ -222,11 +228,11 @@ def finished_spans():
 def knowledge_db():
     """A connection to the test database. Everything is rolled back afterwards.
 
-    Skips unless KNOWLEDGE_TEST_DATABASE_URL is set, see ``make test-db``.
+    Skips unless TEST_DATABASE_URL is set, see ``make test-db``.
     """
-    url = os.environ.get("KNOWLEDGE_TEST_DATABASE_URL")
+    url = os.environ.get("TEST_DATABASE_URL")
     if not url:
-        pytest.skip("needs KNOWLEDGE_TEST_DATABASE_URL, run make test-db")
+        pytest.skip("needs TEST_DATABASE_URL, run make test-db")
     with psycopg.connect(url) as connection:
         yield connection
         connection.rollback()

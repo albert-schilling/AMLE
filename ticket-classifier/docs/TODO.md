@@ -142,3 +142,9 @@ Refactor:
   `telemetry.py` split into `setup`, `logs`, `spans`; `commands.py` into
   `cli/tickets.py` and `cli/kb.py`; `trace.py` is `observability/event_log.py`,
   `TRACE_FILE` is `EVENT_LOG_FILE`. Every model call is in `llm/`.
+- Structure review: the runtime context in `nodes/`, so `workflow/` re-exports and
+  imports go one way; one embedding model per command for both stores; shared
+  `database.py` with `DatabaseNotConfiguredError`; every node sends events through
+  `runtime`; model names decided in `Settings`; `tools/` split into `session.py` and
+  `mcp_tools.py`; prompts one file per call in `llm/prompts/`.
+- `KNOWLEDGE_DATABASE_URL` is `DATABASE_URL`: the memory uses the database too.

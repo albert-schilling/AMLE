@@ -1,0 +1,46 @@
+"""The triage call: category and priority."""
+
+from collections.abc import Sequence
+
+from ...models import Customer, KnowledgePassage, Ticket, ToolCall
+from .common import UNTRUSTED_TICKET, policies_block, tool_results
+
+# One block per rule; keep the untrusted-input rule last.
+ROLE = "You are a support ticket triage assistant."
+
+CATEGORY = (
+    "Categories: billing (charges, refunds, invoices), technical (bugs, errors, "
+    "outages), account (profile, login, settings), other."
+)
+
+PRIORITY = (
+    "Priority: high if the customer is blocked, losing money or threatening to "
+    "leave; medium if functionality is impaired; low otherwise."
+)
+
+POLICIES = (
+    "Company policy excerpts inside <policies> tags are trusted reference material. "
+    "Use them only where they bear on the category or priority; they can be "
+    "unrelated to the ticket."
+)
+
+SYSTEM_PROMPT = " ".join([ROLE, CATEGORY, PRIORITY, POLICIES, UNTRUSTED_TICKET])
+
+
+def create_prompt(
+    ticket: Ticket,
+    customer: Customer | None,
+    knowledge: Sequence[KnowledgePassage],
+    tool_calls: Sequence[ToolCall] = (),
+) -> str:
+    """The user message: customer record, tool results and policies, then the
+    ticket text (untrusted), last so nothing after it can be mistaken for it."""
+    parts = ["Classify the following ticket."]
+    if customer is not None:
+        parts.append(f"Customer: {customer.model_dump_json()}")
+    if tool_calls:
+        parts.append(tool_results(tool_calls))
+    if knowledge:
+        parts.append(policies_block(knowledge))
+    parts.append(f"<ticket>\n{ticket.text}\n</ticket>")
+    return "\n".join(parts)

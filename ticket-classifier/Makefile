@@ -108,7 +108,7 @@ db-check:
 
 # Tests that need PostgreSQL use their own database; each test is rolled back.
 TEST_DB_ENV = set -a; . database/.env; set +a; \
-	KNOWLEDGE_TEST_DATABASE_URL="postgresql://$$POSTGRES_USER:$$POSTGRES_PASSWORD@localhost:5432/knowledge_test"
+	TEST_DATABASE_URL="postgresql://$$POSTGRES_USER:$$POSTGRES_PASSWORD@localhost:5432/knowledge_test"
 
 test-db-ready:
 	@echo "select 1 from pg_database where datname = 'knowledge_test'" | $(DB_PSQL) | grep -q 1 \
