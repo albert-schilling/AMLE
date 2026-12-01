@@ -48,7 +48,8 @@ REPLY_FACTS = (
 REPLY_DATES = (
     "Compare every date in the data with today's date, given in the message. A "
     "delivery date before today has passed: say the order is late, never that it "
-    "will arrive on that date."
+    "will arrive on that date. Repeat a date from the ticket as the ticket gives it: "
+    "never add a month or year it does not state."
 )
 
 REPLY_VOICE = (

@@ -1,7 +1,7 @@
 # TODO
 
 Open points for the ticket classifier, checked against the code on 2026-12-01. Done
-items move to the bottom.
+items are removed; git keeps the history.
 
 ## Reply quality (Phase E of `plan_w9d2.md`)
 
@@ -10,9 +10,6 @@ items move to the bottom.
 - #4 **Chunks end at sentence boundaries** (W09 D1 chunker), then re-index and re-run
   `kb-eval`.
 - #5 **Read the drafts again** after one more `make run`.
-- #41 **The date makes the reply guess months.** T-1005 says "renewed on the 3rd,
-  downgraded on the 1st"; the reply made it "December 1st". Tell it to keep dates as
-  the ticket gives them.
 
 ## Retrieval
 
@@ -111,7 +108,7 @@ items are done, so references keep working.
 - **Critical** (wrong output or privacy today): 6 unrelated passages pass, 19 memory
   retention, 23 no triage evals.
 - **High** (missing requirement, wrong numbers, risk): 15 team assignment, 24 prompt
-  examples and injection tests, 27 ticket error rate, 41 reply guesses months.
+  examples and injection tests, 27 ticket error rate.
 - **Medium** (quality, cost, test gaps): 1 sentence blocks, 4 chunks at sentence
   boundaries, 7 model query vs raw text, 8 cheaper query model, 9 measure the
   router, 10 cite tool results, 12 one call less, 13 list recent orders, 20 does
@@ -124,7 +121,6 @@ items are done, so references keep working.
 
 ### By size
 
-- **Small** (one or two files, a test): 41 reply guesses months.
 - **Medium** (a few files, or a measurement with real runs): 1 sentence blocks,
   4 chunks at sentence boundaries, 5 read drafts again, 6 unrelated passages,
   7 model query vs raw text, 8 cheaper query model, 9 measure the router, 10 cite
@@ -136,49 +132,3 @@ items are done, so references keep working.
   18 several questions per pause, 19 memory retention, 23 triage evals, 24 prompt
   examples and injection tests, 36 attribute naming, 38 customers from a database,
   39 Postgres checkpointer, 40 visualise imports.
-
-## Done
-
-- #25 dropped: the workflow takes a ticket of any length; the ticket system limits it.
-- Small items 2, 3, 16, 22, 26, 28, 30, 31, 33, 34, 37: the reply cites every
-  policy it states; a quote cited twice is listed once; triage gets today's date
-  and a late order is at least `medium`; memory lines cut to
-  `MEMORY_TEXT_MAX_CHARS`; a rejected resume opens no ticket span; an error leaving
-  a ticket span sets `ticket.status=failed`; the collector drops the
-  `gen_ai.server.*` gauges; the debug test restores the log level; a test that an
-  unknown customer id stays out of Loki; upper bounds for five dependencies.
-- Week 7 agent loop removed; the app is the LangGraph workflow only.
-- Pause for a human with `interrupt()`, resume from a second process.
-- A finished ticket is not run again; a crashed run continues where it stopped.
-- No classification (refusal, `max_tokens`) fails the ticket instead of the batch.
-- Draft reply with citations (W9D2, user story 2).
-- Token usage and cost: the instrumentation exports `gen_ai.usage.*`; the collector
-  turns it into metrics and the dashboard has a cost panel.
-- Retrieval loop with a bound (W9D3) and the review in `review_rag.md`, all items done.
-- W8D5 batch 1 (privacy and crashes) and the safe log check.
-- Tools over MCP (W10D1): a stand-in order server, one session per command, tool
-  calls bounded, failures as data, results for triage and the reply.
-- Customer memory (W9D5): recall after `get_customer`, write before `END`, scoped by
-  customer, written once per ticket, background for the reply.
-- Packages by role: `cli/`, `workflow/`, `llm/`, `observability/`, `data/`.
-  `telemetry.py` split into `setup`, `logs`, `spans`; `commands.py` into
-  `cli/tickets.py` and `cli/kb.py`; `trace.py` is `observability/event_log.py`,
-  `TRACE_FILE` is `EVENT_LOG_FILE`. Every model call is in `llm/`.
-- Structure review: the runtime context in `nodes/`, so `workflow/` re-exports and
-  imports go one way; one embedding model per command for both stores; shared
-  `database.py` with `DatabaseNotConfiguredError`; every node sends events through
-  `runtime`; model names decided in `Settings`; `tools/` split into `session.py` and
-  `mcp_tools.py`; prompts one file per call in `llm/prompts/`.
-- The reply gets today's date and a rule to compare dates with it, so a passed
-  delivery date reads as late (T-6001 said "estimated to arrive").
-- The reply prompt forbids channels and steps no source gives (T-6001's "tracking
-  link in your email") and talk about its inputs (T-5003's "the search results I
-  have access to").
-- A paused ticket is remembered before the pause (`write_pending_memory`, `in
-  review`); the answer replaces the line. Found in the demo: T-5002 missed T-5001.
-- Demo runs of W9D4 (routing), W9D5 (memory across processes) and W10D1 (order
-  server) on 2026-12-01: 67 model calls, about 0.06 USD. Findings fixed below or open above.
-- `KNOWLEDGE_DATABASE_URL` is `DATABASE_URL`: the memory uses the database too.
-- Names: `TriageState` is `TicketState` (and `TicketUpdate`); retrieval state in
-  `models/retrieval.py`; package `data/` is `storage/`; `observability/setup.py` is
-  `otel.py`; test files named after what they test.
