@@ -1,6 +1,6 @@
 from langgraph.runtime import Runtime
 
-from ..models import Outcome, TriageState, TriageUpdate, memory_text
+from ..models import Outcome, TicketState, TicketUpdate, memory_text
 from ..observability import get_loggers
 from .context import WorkflowContext, require_context
 from .names import WRITE_MEMORY
@@ -9,8 +9,8 @@ logger, safe_log = get_loggers(__name__)
 
 
 def node_write_memory(
-    state: TriageState, runtime: Runtime[WorkflowContext]
-) -> TriageUpdate:
+    state: TicketState, runtime: Runtime[WorkflowContext]
+) -> TicketUpdate:
     """Remember the finished ticket for its customer: once, however often it runs."""
     context = require_context(runtime, WRITE_MEMORY)
     ticket = state["ticket"]

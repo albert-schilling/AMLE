@@ -15,7 +15,7 @@ from ..models import (
     HumanAnswer,
     ResolvedTicket,
     Ticket,
-    TriageState,
+    TicketState,
     initial_state,
 )
 from ..nodes import WorkflowContext
@@ -73,7 +73,7 @@ def run_all(
 
 def run_ticket(
     workflow: Workflow, context: WorkflowContext, ticket: Ticket
-) -> TriageState | None:
+) -> TicketState | None:
     """Run one ticket and return its final state; None while it waits for a human.
 
     A paused run stays paused until ``resume_ticket`` answers it, an unfinished run
@@ -106,7 +106,7 @@ def run_ticket(
 
 def resume_ticket(
     workflow: Workflow, context: WorkflowContext, ticket_id: str, answer: HumanAnswer
-) -> TriageState | None:
+) -> TicketState | None:
     """Answer a paused run; ``answer`` becomes the return value of ``interrupt()``.
 
     Raises ``NotPausedError`` if the ticket has no paused run.
@@ -124,10 +124,10 @@ def resume_ticket(
 
 def run_thread(
     workflow: Workflow,
-    run_input: TriageState | Command[str] | None,
+    run_input: TicketState | Command[str] | None,
     ticket_id: str,
     context: WorkflowContext,
-) -> TriageState | None:
+) -> TicketState | None:
     """Every run goes through here: stream it, log and trace each node update.
 
     Returns the final state, or None if the run paused for a human.
@@ -175,13 +175,13 @@ def run_thread(
     return values
 
 
-def state_values(snapshot: StateSnapshot) -> TriageState:
+def state_values(snapshot: StateSnapshot) -> TicketState:
     """The saved state of a run. LangGraph types it as a plain dict; our graph's state
-    schema is ``TriageState``, and the checkpointer loads only its types."""
-    return cast(TriageState, snapshot.values)
+    schema is ``TicketState``, and the checkpointer loads only its types."""
+    return cast(TicketState, snapshot.values)
 
 
-def to_classified_ticket(result: TriageState) -> ClassifiedTicket:
+def to_classified_ticket(result: TicketState) -> ClassifiedTicket:
     """Turn the final state into a resolved or an escalated ticket."""
     classification = result["classification"]
     escalation = result["escalation"]

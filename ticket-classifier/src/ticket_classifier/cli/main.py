@@ -5,7 +5,6 @@ from opentelemetry import trace
 from pydantic import ValidationError
 
 from ..config import Settings, get_settings
-from ..data import load_tickets
 from ..database import DatabaseNotConfiguredError
 from ..knowledge import (
     EmbeddingModelMissingError,
@@ -15,6 +14,7 @@ from ..knowledge import (
     thresholds_table,
 )
 from ..observability import configure_logging, configure_telemetry, get_loggers
+from ..storage import load_tickets
 from ..tools import ToolServerUnavailableError
 from ..workflow import NotPausedError
 from . import kb, tickets

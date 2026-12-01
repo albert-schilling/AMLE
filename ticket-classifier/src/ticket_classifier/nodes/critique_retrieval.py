@@ -1,12 +1,12 @@
 from ..config import get_settings
-from ..models import RetrievalStepError, TriageState, TriageUpdate
+from ..models import RetrievalStepError, TicketState, TicketUpdate
 from ..observability import get_loggers
 from .names import CRITIQUE_RETRIEVAL
 
 logger, safe_log = get_loggers(__name__)
 
 
-def node_critique_retrieval(state: TriageState) -> TriageUpdate:
+def node_critique_retrieval(state: TicketState) -> TicketUpdate:
     """Judge the latest search: ok if a passage passed the minimum score.
 
     Only the score, no model call: this check decides whether to pay for a reword.

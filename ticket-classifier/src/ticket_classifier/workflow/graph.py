@@ -4,7 +4,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
-from ..models import TriageState
+from ..models import TicketState
 from ..nodes import (
     WorkflowContext,
     node_choose_strategy,
@@ -44,7 +44,7 @@ from ..nodes.names import (
 )
 
 # State, runtime context, input and output types of the compiled graph.
-Workflow = CompiledStateGraph[TriageState, WorkflowContext, TriageState, TriageState]
+Workflow = CompiledStateGraph[TicketState, WorkflowContext, TicketState, TicketState]
 
 
 def build_workflow(
@@ -55,7 +55,7 @@ def build_workflow(
     Every run needs a ``WorkflowContext``: memory, tools, knowledge base, model
     calls.
     """
-    builder = StateGraph(TriageState, context_schema=WorkflowContext)
+    builder = StateGraph(TicketState, context_schema=WorkflowContext)
 
     builder.add_node(GET_CUSTOMER, node_get_customer)
     builder.add_node(RECALL_MEMORY, node_recall_memory)

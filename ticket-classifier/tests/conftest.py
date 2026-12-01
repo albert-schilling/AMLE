@@ -19,9 +19,9 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from ticket_classifier.config import get_settings
-from ticket_classifier.data import customers
 from ticket_classifier.models import Ticket
 from ticket_classifier.nodes.context import WorkflowContext
+from ticket_classifier.storage import customers
 
 CUSTOMERS = {
     "1001": {

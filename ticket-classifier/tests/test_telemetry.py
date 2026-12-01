@@ -24,7 +24,7 @@ from ticket_classifier.observability.logs import (
     attach_log_handler,
     get_loggers,
 )
-from ticket_classifier.observability.setup import (
+from ticket_classifier.observability.otel import (
     TelemetrySetupError,
     configure_telemetry,
     log_exporter,
@@ -39,7 +39,7 @@ def instrument(mocker):
     mocker.patch(
         "opentelemetry.trace.get_tracer_provider", return_value=TracerProvider()
     )
-    mocker.patch("ticket_classifier.observability.setup.attach_log_handler")
+    mocker.patch("ticket_classifier.observability.otel.attach_log_handler")
     return mocker.patch("genai_otel.instrument")
 
 
@@ -285,7 +285,7 @@ def test_logs_use_the_same_resource_as_traces(instrument, monkeypatch, mocker):
     monkeypatch.setenv("OTEL_ENABLED", "true")
     provider = TracerProvider()
     mocker.patch("opentelemetry.trace.get_tracer_provider", return_value=provider)
-    attach = mocker.patch("ticket_classifier.observability.setup.attach_log_handler")
+    attach = mocker.patch("ticket_classifier.observability.otel.attach_log_handler")
 
     configure_telemetry(Settings())
 

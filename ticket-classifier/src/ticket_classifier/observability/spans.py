@@ -15,8 +15,8 @@ from ..models import (
     Reply,
     Retrieval,
     TicketClassification,
+    TicketState,
     ToolUse,
-    TriageState,
 )
 from .logs import TICKET_LOG_FIELDS
 
@@ -52,7 +52,7 @@ def ticket_span(
             TICKET_LOG_FIELDS.reset(token)
 
 
-def record_state(state: TriageState) -> None:
+def record_state(state: TicketState) -> None:
     """Put what the state has so far on the current span: recall, tool calls,
     retrieval, classification, reply and memory write, each once its node has run.
 

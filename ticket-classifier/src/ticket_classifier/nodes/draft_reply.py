@@ -2,7 +2,7 @@ from langgraph.runtime import Runtime
 
 from ..config import get_settings
 from ..llm import draft_reply
-from ..models import TriageState, TriageUpdate
+from ..models import TicketState, TicketUpdate
 from ..observability import get_loggers
 from .context import WorkflowContext
 
@@ -10,8 +10,8 @@ logger, safe_log = get_loggers(__name__)
 
 
 def node_draft_reply(
-    state: TriageState, runtime: Runtime[WorkflowContext]
-) -> TriageUpdate:
+    state: TicketState, runtime: Runtime[WorkflowContext]
+) -> TicketUpdate:
     """Draft a reply from the policy passages, with citations. Raises ``ReplyError``."""
     ticket = state["ticket"]
     passages = state["retrieval"].passages

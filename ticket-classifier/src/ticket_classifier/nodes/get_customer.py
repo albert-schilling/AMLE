@@ -1,13 +1,13 @@
 from pydantic import ValidationError
 
-from ..data import get_customer
-from ..models import TriageState, TriageUpdate
+from ..models import TicketState, TicketUpdate
 from ..observability import get_loggers
+from ..storage import get_customer
 
 logger, safe_log = get_loggers(__name__)
 
 
-def node_get_customer(state: TriageState) -> TriageUpdate:
+def node_get_customer(state: TicketState) -> TicketUpdate:
     """Look up the ticket's customer; None if there is no id, no match or no data."""
     ticket = state["ticket"]
     if not ticket.customer_id:

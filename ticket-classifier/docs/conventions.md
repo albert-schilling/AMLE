@@ -29,7 +29,7 @@ Write clean code for humans: code a reader understands on the first pass.
   Exception: `cli/` (only `main`).
 - Top-level packages by role: `cli/`, `workflow/`, `nodes/`, `llm/` (every prompt
   and every model call), `knowledge/` (no model calls), `memory/`, `tools/` (MCP,
-  no model calls), `observability/`, `data/`, `models/`. Only `config.py`,
+  no model calls), `observability/`, `storage/`, `models/`. Only `config.py`,
   `database.py` (the connection both stores share) and `__main__.py` stay at the
   top.
 - Imports go one way: `cli/` → `workflow/` → `nodes/` → the rest. Nothing below
@@ -91,7 +91,7 @@ Write clean code for humans: code a reader understands on the first pass.
 - A type from a module that is imported lazily goes under `if TYPE_CHECKING:`.
 - `make lint` runs mypy in strict mode on `src`. `# type: ignore[code]` or `cast` only
   where a library has no real type, with a comment saying why.
-- A node returns `TriageUpdate` (only the keys it writes), never `TriageState`.
+- A node returns `TicketUpdate` (only the keys it writes), never `TicketState`.
 - A `TypedDict` has no defaults: mark keys that may be missing with `NotRequired`.
 - Use a `dataclass` for internal objects, pydantic for data from outside (files, model
   output), a `TypedDict` where LangGraph needs a plain dict.

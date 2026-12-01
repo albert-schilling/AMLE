@@ -3,7 +3,7 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from ticket_classifier.data.customers import get_customer
+from ticket_classifier.storage.customers import get_customer
 
 
 def test_get_customer_found(customers_file):

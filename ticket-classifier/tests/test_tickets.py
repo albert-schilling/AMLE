@@ -4,8 +4,8 @@ import pytest
 from helpers import REPLY, REPLY_TEXT
 from pydantic import ValidationError
 
-from ticket_classifier.data.storage import load_tickets, merge_results, save_results
 from ticket_classifier.models import ResolvedTicket
+from ticket_classifier.storage.tickets import load_tickets, merge_results, save_results
 
 
 def test_load_tickets(write_tickets):

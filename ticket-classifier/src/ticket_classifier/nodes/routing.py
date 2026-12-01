@@ -1,11 +1,11 @@
 from typing import Literal
 
 from ..config import get_settings
-from ..models import RetrievalStrategy, TriageState
+from ..models import RetrievalStrategy, TicketState
 from .names import HUMAN_REVIEW, MARK_HANDLED, REFORMULATE, RETRIEVAL_DONE
 
 
-def route_by_priority(state: TriageState) -> Literal["human_review", "mark_handled"]:
+def route_by_priority(state: TicketState) -> Literal["human_review", "mark_handled"]:
     """High priority goes to a human, everything else is handled automatically.
 
     Returns node names: LangGraph reads the possible targets from the ``Literal``
@@ -16,7 +16,7 @@ def route_by_priority(state: TriageState) -> Literal["human_review", "mark_handl
     return MARK_HANDLED
 
 
-def route_by_strategy(state: TriageState) -> RetrievalStrategy:
+def route_by_strategy(state: TicketState) -> RetrievalStrategy:
     """``direct`` skips the search, ``retrieve`` and ``iterative`` start it.
 
     Returns the strategy as label: ``graph.py`` maps it to a node, and the diagram
@@ -27,7 +27,7 @@ def route_by_strategy(state: TriageState) -> RetrievalStrategy:
 
 
 def route_after_critique(
-    state: TriageState,
+    state: TicketState,
 ) -> Literal["reformulate", "retrieval_done"]:
     """Search again with a new query while the result is weak and attempts are left.
 

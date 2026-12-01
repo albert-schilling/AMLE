@@ -2,11 +2,11 @@ from langgraph.runtime import Runtime
 
 from ..config import get_settings
 from ..llm import classify_ticket
-from ..models import TriageState, TriageUpdate
+from ..models import TicketState, TicketUpdate
 from .context import WorkflowContext
 
 
-def node_triage(state: TriageState, runtime: Runtime[WorkflowContext]) -> TriageUpdate:
+def node_triage(state: TicketState, runtime: Runtime[WorkflowContext]) -> TicketUpdate:
     """Classify the ticket: category and priority. Raises ``TriageError``."""
     ticket = state["ticket"]
     runtime.stream_writer(

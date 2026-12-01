@@ -1,25 +1,21 @@
 # TODO
 
-Open points for the ticket classifier, checked against the code on 2026-11-30. This
+Open points for the ticket classifier, checked against the code on 2026-12-01. This
 file replaces `docs/exercises/todo_w8d5.md` and the TODO lines in `NOTES.md`. Done
 items move to the bottom.
 
 ## Next
 
-- **Reset saved runs.** The state changed (`Retrieval` replaced the four search keys,
-  `search` became `retrieval`, W9D4 added `strategy`, W9D5 `recalled` and
-  `memory_written`, W10D1 `tool_use`). Run `make reset` before the next `make run`.
 - **Demo runs** of W9D4 (`fixtures/tickets_routing.json`, `plan_w9d4.md` step 11) and
   W9D5 (`fixtures/tickets_memory.json`, `plan_w9d5.md` step 11) and W10D1
   (`fixtures/tickets_orders.json` with the order server, `plan_w10d1.md` step 12).
-- **Branch and pull request** for the W9D2 to W10D1 work.
 
 ## Reply quality (Phase E of `plan_w9d2.md`)
 
 - **Sentence blocks.** One text block per sentence in each `search_result`, so
   `cited_text` quotes the sentence, not the whole passage.
-- **Stricter reply prompt:** no timeframes, callbacks or escalation promises unless a
-  passage states them; cite every policy the reply uses.
+- **Stricter reply prompt:** cite every policy the reply uses. (It already states no
+  rule, deadline or promise without a search result.)
 - **Duplicate quotes** in `build_reply`: drop them, if sentence blocks don't already.
 - **Chunks end at sentence boundaries** (W09 D1 chunker), then re-index and re-run
   `kb-eval`.
@@ -101,8 +97,7 @@ Tests:
 - `test_debug_lines_are_not_exported` sets the logger to DEBUG and never restores it.
 - Client test: the real HTTP request has no `traceparent` header.
 - Rejected resume; unexpected exception in a ticket span.
-- Safe log lines for pause, resume, human answer and customer not found: the reviewer
-  note and the customer id do not reach Loki.
+- Safe log line for an unknown customer: the customer id does not reach Loki.
 
 Refactor:
 
@@ -148,3 +143,6 @@ Refactor:
   `runtime`; model names decided in `Settings`; `tools/` split into `session.py` and
   `mcp_tools.py`; prompts one file per call in `llm/prompts/`.
 - `KNOWLEDGE_DATABASE_URL` is `DATABASE_URL`: the memory uses the database too.
+- Names: `TriageState` is `TicketState` (and `TicketUpdate`); retrieval state in
+  `models/retrieval.py`; package `data/` is `storage/`; `observability/setup.py` is
+  `otel.py`; test files named after what they test.

@@ -5,6 +5,6 @@ import the submodules directly.
 """
 
 from .customers import get_customer
-from .storage import load_tickets, merge_results, save_results
+from .tickets import load_tickets, merge_results, save_results
 
 __all__ = ["get_customer", "load_tickets", "merge_results", "save_results"]

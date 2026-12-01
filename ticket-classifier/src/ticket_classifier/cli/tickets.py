@@ -4,13 +4,13 @@ from collections.abc import Generator
 from contextlib import contextmanager
 
 from ..config import Settings
-from ..data import merge_results, save_results
 from ..knowledge import fastembed_embedder, open_knowledge_base
 from ..llm import choose_strategy, write_query
 from ..memory import open_memory_store
 from ..models import ClassifiedTicket, HumanAnswer, Ticket
 from ..nodes import WorkflowContext
 from ..observability import get_loggers, ticket_span
+from ..storage import merge_results, save_results
 from ..tools import open_tools
 from ..workflow import (
     BatchResult,

@@ -1,7 +1,7 @@
 from langgraph.runtime import Runtime
 
 from ..config import get_settings
-from ..models import TriageState, TriageUpdate
+from ..models import TicketState, TicketUpdate
 from ..observability import get_loggers
 from .context import WorkflowContext, require_context
 from .names import FORMULATE_QUERY
@@ -10,8 +10,8 @@ logger, safe_log = get_loggers(__name__)
 
 
 def node_formulate_query(
-    state: TriageState, runtime: Runtime[WorkflowContext]
-) -> TriageUpdate:
+    state: TicketState, runtime: Runtime[WorkflowContext]
+) -> TicketUpdate:
     """Write the next search query. After a weak search, the writer sees the queries
     that failed and the passages the last one found, so it can move away from them."""
     context = require_context(runtime, FORMULATE_QUERY)

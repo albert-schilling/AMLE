@@ -5,9 +5,10 @@ from typing import Annotated, Literal, TypedDict
 from pydantic import BaseModel, Field
 
 from .domain import Customer, Ticket, TicketClassification
-from .knowledge import KnowledgePassage, Retrieval
+from .knowledge import KnowledgePassage
 from .memory import Recall
 from .reply import Reply
+from .retrieval import Retrieval
 from .tools import ToolUse
 
 
@@ -23,7 +24,7 @@ class Escalated(BaseModel):
 Escalation = Annotated[NotEscalated | Escalated, Field(discriminator="escalated")]
 
 
-class TriageUpdate(TypedDict, total=False):
+class TicketUpdate(TypedDict, total=False):
     """What a node returns: only the keys it writes. All keys may be missing."""
 
     customer: Customer | None
@@ -49,7 +50,7 @@ class TriageUpdate(TypedDict, total=False):
     """False: the ticket had no customer id, or its memory was already there."""
 
 
-class TriageState(TriageUpdate):
+class TicketState(TicketUpdate):
     """One ticket's run. ``initial_state`` gives the first keys; nodes add the rest.
 
     A TypedDict has no defaults: a key that no node has written yet is missing.
@@ -58,10 +59,10 @@ class TriageState(TriageUpdate):
     ticket: Ticket
 
 
-def initial_state(ticket: Ticket) -> TriageState:
+def initial_state(ticket: Ticket) -> TicketState:
     """What a new run starts with: the ticket, nothing recalled or looked up, no
     query yet."""
-    return TriageState(
+    return TicketState(
         ticket=ticket, recalled=Recall(), tool_use=ToolUse(), retrieval=Retrieval()
     )
 

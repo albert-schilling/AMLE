@@ -1,7 +1,7 @@
 from langgraph.runtime import Runtime
 
 from ..config import get_settings
-from ..models import RetrievalResult, RetrievalStepError, TriageState, TriageUpdate
+from ..models import RetrievalResult, RetrievalStepError, TicketState, TicketUpdate
 from ..observability import get_loggers
 from .context import WorkflowContext, require_context
 from .names import RETRIEVE_KNOWLEDGE
@@ -10,8 +10,8 @@ logger, safe_log = get_loggers(__name__)
 
 
 def node_retrieve_knowledge(
-    state: TriageState, runtime: Runtime[WorkflowContext]
-) -> TriageUpdate:
+    state: TicketState, runtime: Runtime[WorkflowContext]
+) -> TicketUpdate:
     """Search the policy passages closest in meaning to the latest query, split at
     the minimum score."""
     context = require_context(runtime, RETRIEVE_KNOWLEDGE)
