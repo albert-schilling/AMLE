@@ -57,8 +57,9 @@ class Settings(BaseSettings):
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     # Not fastembed's default (the temp dir), so the model is downloaded only once.
     embedding_cache_path: Path = Path("output/fastembed")
-    chunk_size: int = Field(default=60, gt=0)  # words per chunk
-    # Words shared by neighboring chunks. 60/20 scored best in make kb-eval.
+    # One chunk per paragraph; a paragraph over CHUNK_SIZE words is cut into windows
+    # sharing CHUNK_OVERLAP words. The longest policy paragraph has 55 words.
+    chunk_size: int = Field(default=60, gt=0)  # most words per chunk
     chunk_overlap: int = Field(default=20, ge=0)
     knowledge_top_k: int = Field(default=3, gt=0)  # passages per ticket
     # Passages below this cosine similarity are left out of prompt and reply. 0.65

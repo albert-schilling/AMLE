@@ -138,7 +138,8 @@ Customers are read from `CUSTOMERS_PATH` (JSON object keyed by customer id).
 ## Knowledge base
 
 Policy documents in `KNOWLEDGE_BASE_PATH` (default `data/knowledge_base/`, one `.md`
-file per policy) are cut into word chunks, embedded locally with fastembed
+file per policy) are cut into one chunk per paragraph (each states one rule;
+headings are left out), embedded locally with fastembed
 (`BAAI/bge-small-en-v1.5`, 384 dimensions, no PyTorch, no API) and stored in
 PostgreSQL with pgvector ([database/docker-compose.yml](database/docker-compose.yml)).
 
@@ -148,9 +149,13 @@ make kb-index                     # embed; skipped if the documents are unchange
 make kb-eval                      # compare chunk settings on labelled questions
 ```
 
+- A paragraph over `CHUNK_SIZE` words (default 60; the longest has 55) is cut into
+  windows sharing `CHUNK_OVERLAP` words. Paragraphs beat word windows on the
+  labelled questions: hit@1 0.84 instead of 0.75, and at the minimum score 91% of
+  the answers kept instead of 84%.
 - One index per model and chunk setting (`CHUNK_SIZE`, `CHUNK_OVERLAP`), so settings
-  sit side by side. `kb-index` stores a hash of the documents and embeds only when it
-  changed.
+  sit side by side. `kb-index` stores a hash of the documents and the chunking rules,
+  and embeds only when it changed.
 - `retrieve_knowledge` embeds the search query and takes the `KNOWLEDGE_TOP_K` closest
   chunks by cosine similarity (`<=>`, exact search). Passages below
   `KNOWLEDGE_MIN_SCORE` (default 0.65) are left out and only counted; the prompt
@@ -161,7 +166,8 @@ make kb-eval                      # compare chunk settings on labelled questions
   the number of searches and the verdict, and for the reply its citation count and
   sources; never passage, ticket, query or reply text.
 - `kb-eval` measures hit@1, hit@3 and mean reciprocal rank for vector search and
-  PostgreSQL full-text search, on `data/eval/knowledge_questions.json`. Each setting
+  PostgreSQL full-text search, on `data/eval/knowledge_questions.json` (44
+  answerable questions, 8 without an answer). Each setting
   gets its own index; `run` keeps using the configured one. It also compares minimum
   scores (`--thresholds`): answers kept versus unanswerable questions left without
   a passage.

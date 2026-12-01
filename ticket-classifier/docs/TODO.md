@@ -7,8 +7,6 @@ items are removed; git keeps the history.
 
 - #1 **Sentence blocks.** One text block per sentence in each `search_result`, so
   `cited_text` quotes the sentence, not the whole passage.
-- #4 **Chunks end at sentence boundaries** (W09 D1 chunker), then re-index and re-run
-  `kb-eval`.
 - #5 **Read the drafts again** after one more `make run`.
 
 ## Retrieval
@@ -24,6 +22,11 @@ items are removed; git keeps the history.
 - #8 **Cheaper `QUERY_MODEL`?** Measure cost and query quality on a real run.
 - #9 **Measure the strategy router:** searches saved, and false skips (a real question
   routed `direct`) on a labelled set. Decides whether the router stays.
+- #42 **One query for two questions.** A chunk holds one rule, so a query that mixes
+  two questions scores lower on each. T-7005 ("ship to Norway? how fast is
+  express?") found express at 0.78, but the EU-only paragraph stayed at 0.60, below
+  the minimum, and the reply said it did not know. Option: one query per question,
+  passages merged.
 
 ## Tools (MCP)
 
@@ -109,26 +112,25 @@ items are done, so references keep working.
   retention, 23 no triage evals.
 - **High** (missing requirement, wrong numbers, risk): 15 team assignment, 24 prompt
   examples and injection tests, 27 ticket error rate.
-- **Medium** (quality, cost, test gaps): 1 sentence blocks, 4 chunks at sentence
-  boundaries, 7 model query vs raw text, 8 cheaper query model, 9 measure the
-  router, 10 cite tool results, 12 one call less, 13 list recent orders, 20 does
-  recall help, 21 history for triage and reviewer, 29 custom service name,
-  32 traceparent test.
+- **Medium** (quality, cost, test gaps): 1 sentence blocks, 7 model query vs raw text,
+  8 cheaper query model, 9 measure the router, 10 cite tool results, 12 one call less,
+  13 list recent orders, 20 does recall help, 21 history for triage and reviewer, 29
+  custom service name, 32 traceparent test, 42 one query for two questions.
 - **Low** (later, or only with a new need): 5 read drafts again, 11 several servers,
-  14 guard for write tools, 17 review queue or UI, 18 several questions per pause,
-  35 OTel out of `cli/main.py`, 36 attribute naming, 38 customers from a database,
-  39 Postgres checkpointer, 40 visualise imports.
+  14 guard for write tools, 17 review queue or UI, 18 several questions per pause, 35
+  OTel out of `cli/main.py`, 36 attribute naming, 38 customers from a database, 39
+  Postgres checkpointer, 40 visualise imports.
 
 ### By size
 
-- **Medium** (a few files, or a measurement with real runs): 1 sentence blocks,
-  4 chunks at sentence boundaries, 5 read drafts again, 6 unrelated passages,
-  7 model query vs raw text, 8 cheaper query model, 9 measure the router, 10 cite
-  tool results, 11 several servers, 12 one call less, 20 does recall help,
-  21 history for triage and reviewer, 27 ticket error rate, 29 custom service name,
-  32 traceparent test, 35 OTel out of `cli/main.py`.
-- **Large** (many files, new data or a design decision first): 13 list recent
-  orders, 14 guard for write tools, 15 team assignment, 17 review queue or UI,
-  18 several questions per pause, 19 memory retention, 23 triage evals, 24 prompt
-  examples and injection tests, 36 attribute naming, 38 customers from a database,
-  39 Postgres checkpointer, 40 visualise imports.
+- **Medium** (a few files, or a measurement with real runs): 1 sentence blocks, 5 read
+  drafts again, 6 unrelated passages, 7 model query vs raw text, 8 cheaper query model,
+  9 measure the router, 10 cite tool results, 11 several servers, 12 one call less, 20
+  does recall help, 21 history for triage and reviewer, 27 ticket error rate, 29 custom
+  service name, 32 traceparent test, 35 OTel out of `cli/main.py`, 42 one query for
+  two questions.
+- **Large** (many files, new data or a design decision first): 13 list recent orders,
+  14 guard for write tools, 15 team assignment, 17 review queue or UI, 18 several
+  questions per pause, 19 memory retention, 23 triage evals, 24 prompt examples and
+  injection tests, 36 attribute naming, 38 customers from a database, 39 Postgres
+  checkpointer, 40 visualise imports.

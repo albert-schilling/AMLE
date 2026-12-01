@@ -14,7 +14,7 @@ from psycopg.rows import TupleRow
 from ..config import Settings
 from ..database import open_database
 from ..models import KnowledgePassage
-from .chunking import chunk_corpus
+from .chunking import CHUNKING_VERSION, chunk_corpus
 from .embedder import Embedder
 
 EMBEDDING_DIMENSIONS = 384  # BAAI/bge-small-en-v1.5
@@ -96,8 +96,9 @@ def open_knowledge_base(
 
 
 def corpus_hash(docs: dict[str, str]) -> str:
-    """Fingerprint of all documents; independent of their order in ``docs``."""
-    canonical = json.dumps(sorted(docs.items()), ensure_ascii=False)
+    """Fingerprint of all documents and the chunking rules; independent of the order
+    in ``docs``. A change to either rebuilds the index."""
+    canonical = json.dumps([CHUNKING_VERSION, sorted(docs.items())], ensure_ascii=False)
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
