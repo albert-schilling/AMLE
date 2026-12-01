@@ -1,6 +1,7 @@
 """The reply. Policies arrive as search results, so the API cites them itself."""
 
 from collections.abc import Sequence
+from datetime import date
 
 from anthropic.types import (
     ContentBlockParam,
@@ -43,6 +44,12 @@ REPLY_FACTS = (
     "message) unless a search result or the tool results say so."
 )
 
+REPLY_DATES = (
+    "Compare every date in the data with today's date, given in the message. A "
+    "delivery date before today has passed: say the order is late, never that it "
+    "will arrive on that date."
+)
+
 REPLY_VOICE = (
     "Write as the support team to the customer. Never mention the search results, "
     "tool results, policies or earlier tickets you were given, or what you can or "
@@ -55,6 +62,7 @@ REPLY_SYSTEM_PROMPT = " ".join(
         REPLY_STYLE,
         REPLY_SOURCES,
         REPLY_FACTS,
+        REPLY_DATES,
         REPLY_VOICE,
         UNTRUSTED_TICKET,
     ]
@@ -68,12 +76,15 @@ def reply_content(
     passages: Sequence[KnowledgePassage],
     memories: Sequence[Memory] = (),
     tool_calls: Sequence[ToolCall] = (),
+    *,
+    today: date,
 ) -> list[ContentBlockParam]:
-    """The user message for the reply: customer and classification, tool results
-    and the customer's earlier tickets if any, the policies as search results, then
-    the untrusted ticket last. Blocks without content are left out."""
+    """The user message for the reply: today's date, customer and classification,
+    tool results and the customer's earlier tickets if any, the policies as search
+    results, then the untrusted ticket last. Blocks without content are left out."""
     intro = [
         "Draft a reply to the following ticket.",
+        f"Today: {today.isoformat()}.",
         f"Classification: {classification.category}, {classification.priority}.",
     ]
     if customer is not None:

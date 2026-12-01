@@ -1,6 +1,7 @@
 """Shared test data; fixtures stay in conftest.py."""
 
 from collections.abc import Sequence
+from datetime import date
 
 import numpy as np
 from anthropic.types import Message, ToolParam
@@ -61,6 +62,8 @@ class KeywordEmbedder:
     def embed_query(self, text: str) -> np.ndarray:
         return self.vector(text)
 
+
+TODAY = date(2026, 12, 1)
 
 REFUND_PASSAGE = KnowledgePassage(
     source="refunds.md", ordinal=1, text="Refunds take 5 business days.", score=0.9

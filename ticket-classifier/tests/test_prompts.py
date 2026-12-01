@@ -1,4 +1,6 @@
-from helpers import HIGH, REFUND_PASSAGE
+from datetime import date
+
+from helpers import HIGH, REFUND_PASSAGE, TODAY
 
 from ticket_classifier.llm.prompts import create_prompt, reply_content
 from ticket_classifier.models import Customer, KnowledgePassage
@@ -52,11 +54,16 @@ def test_reply_content_puts_passages_as_search_results_and_the_ticket_last(
     make_ticket,
 ):
     blocks = reply_content(
-        make_ticket(text="Where is my refund?"), None, HIGH, [REFUND_PASSAGE]
+        make_ticket(text="Where is my refund?"),
+        None,
+        HIGH,
+        [REFUND_PASSAGE],
+        today=date(2026, 12, 1),
     )
 
     intro, policy, ticket = blocks
     assert "billing, high" in intro["text"]
+    assert "Today: 2026-12-01." in intro["text"]
     assert policy["type"] == "search_result"
     assert policy["source"] == "refunds.md#1"
     assert policy["citations"] == {"enabled": True}
@@ -65,6 +72,6 @@ def test_reply_content_puts_passages_as_search_results_and_the_ticket_last(
 
 
 def test_reply_content_without_passages_has_no_search_results(make_ticket):
-    blocks = reply_content(make_ticket(), None, HIGH, [])
+    blocks = reply_content(make_ticket(), None, HIGH, [], today=TODAY)
 
     assert [block["type"] for block in blocks] == ["text", "text"]

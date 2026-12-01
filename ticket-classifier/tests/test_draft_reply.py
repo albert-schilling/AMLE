@@ -1,5 +1,7 @@
 """The reply node alone and in the real graph; the API is faked."""
 
+from datetime import date
+
 from helpers import HIGH, REFUND_PASSAGE, reply_message, retrieved
 from langgraph.runtime import Runtime
 
@@ -35,6 +37,7 @@ def test_sends_the_passages_as_search_results_and_returns_the_reply(
     content = kwargs["messages"][0]["content"]
     assert [block["type"] for block in content] == ["text", "search_result", "text"]
     assert content[1]["source"] == "refunds.md#1"
+    assert f"Today: {date.today().isoformat()}." in content[0]["text"]
     assert update["reply"].citations[0].citation == "refunds.md#1"
 
 

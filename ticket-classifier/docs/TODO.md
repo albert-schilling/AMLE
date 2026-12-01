@@ -4,11 +4,6 @@ Open points for the ticket classifier, checked against the code on 2026-12-01. T
 file replaces `docs/exercises/todo_w8d5.md` and the TODO lines in `NOTES.md`. Done
 items move to the bottom.
 
-## Next
-
-- **No date in the prompts.** T-6001's delivery date had passed, but the reply said
-  "estimated to arrive". Give the reply today's date, so it can tell late from on time.
-
 ## Reply quality (Phase E of `plan_w9d2.md`)
 
 - **Sentence blocks.** One text block per sentence in each `search_result`, so
@@ -51,6 +46,9 @@ items move to the bottom.
 ## Features
 
 - **Team assignment** is missing (user story 1 asks for team and urgency).
+- **Triage has no date.** A late order stays `low` (T-6301: delivery date passed,
+  reply says so, priority low). Give triage today's date too, and decide whether a
+  late order raises the priority.
 - **Review over the CLI only.** `resume` is fine for one person; real use needs a queue
   or UI that lists paused tickets with their `EscalationRequest`.
 - **One question per pause.** A second `interrupt()` in `human_review` would need the
@@ -144,6 +142,8 @@ Refactor:
   `database.py` with `DatabaseNotConfiguredError`; every node sends events through
   `runtime`; model names decided in `Settings`; `tools/` split into `session.py` and
   `mcp_tools.py`; prompts one file per call in `llm/prompts/`.
+- The reply gets today's date and a rule to compare dates with it, so a passed
+  delivery date reads as late (T-6001 said "estimated to arrive").
 - The reply prompt forbids channels and steps no source gives (T-6001's "tracking
   link in your email") and talk about its inputs (T-5003's "the search results I
   have access to").

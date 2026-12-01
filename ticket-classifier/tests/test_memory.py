@@ -2,7 +2,7 @@
 Model, knowledge and memory store faked; the store itself is in test_memory_store.py."""
 
 import pytest
-from helpers import HIGH, LOW, FakeMemory, make_context
+from helpers import HIGH, LOW, TODAY, FakeMemory, make_context
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.runtime import Runtime
 
@@ -130,13 +130,13 @@ def test_new_outcome_replaces_the_line(knowledge, make_ticket):
 def test_reply_without_memories_is_unchanged(make_ticket):
     ticket = make_ticket()
 
-    assert reply_content(ticket, None, LOW, [], ()) == reply_content(
-        ticket, None, LOW, []
+    assert reply_content(ticket, None, LOW, [], (), today=TODAY) == reply_content(
+        ticket, None, LOW, [], today=TODAY
     )
 
 
 def test_reply_gets_memories_as_background_not_as_search_results(make_ticket):
-    content = reply_content(make_ticket(), None, LOW, [], (EARLIER,))
+    content = reply_content(make_ticket(), None, LOW, [], (EARLIER,), today=TODAY)
 
     assert [block["type"] for block in content] == ["text", "text", "text"]
     history = content[1]["text"]

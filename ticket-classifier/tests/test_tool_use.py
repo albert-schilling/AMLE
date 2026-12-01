@@ -1,7 +1,7 @@
 """Tool calls for a ticket: the model call, the node, the prompts and the graph.
 Model and tools faked; the MCP client itself is in test_mcp_tools.py."""
 
-from helpers import LOW, FakeTools, done, make_context, tool_turn
+from helpers import LOW, TODAY, FakeTools, done, make_context, tool_turn
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.runtime import Runtime
 
@@ -147,14 +147,14 @@ def test_prompts_without_tool_calls_are_unchanged(make_ticket):
     ticket = make_ticket()
 
     assert create_prompt(ticket, None, [], ()) == create_prompt(ticket, None, [])
-    assert reply_content(ticket, None, LOW, [], (), ()) == reply_content(
-        ticket, None, LOW, []
+    assert reply_content(ticket, None, LOW, [], (), (), today=TODAY) == reply_content(
+        ticket, None, LOW, [], today=TODAY
     )
 
 
 def test_prompts_get_tool_results_as_data(make_ticket):
     triage = create_prompt(make_ticket(), None, [], (CALL, FAILED))
-    reply = reply_content(make_ticket(), None, LOW, [], (), (CALL, FAILED))
+    reply = reply_content(make_ticket(), None, LOW, [], (), (CALL, FAILED), today=TODAY)
 
     for text in (triage, reply[1]["text"]):
         assert '- get_order_status {"order_id": "ORD-1"}: {"found": true' in text

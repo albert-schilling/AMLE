@@ -1,6 +1,7 @@
 """The reply call, and its answer turned into a ``Reply`` with numbered citations."""
 
 from collections.abc import Sequence
+from datetime import date
 
 from anthropic.types import Message
 
@@ -49,7 +50,13 @@ def draft_reply(
             {
                 "role": "user",
                 "content": reply_content(
-                    ticket, customer, classification, passages, memories, tool_calls
+                    ticket,
+                    customer,
+                    classification,
+                    passages,
+                    memories,
+                    tool_calls,
+                    today=date.today(),
                 ),
             }
         ],
