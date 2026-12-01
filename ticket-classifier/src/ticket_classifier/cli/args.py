@@ -46,7 +46,12 @@ class KbEvalArgs:
         ]
 
 
-Args = RunArgs | ResumeArgs | KbIndexArgs | KbEvalArgs
+@dataclass(frozen=True)
+class McpServeArgs:
+    """No options: the knowledge base comes from the settings."""
+
+
+Args = RunArgs | ResumeArgs | KbIndexArgs | KbEvalArgs | McpServeArgs
 
 
 def parse_args(argv: list[str] | None = None) -> Args:
@@ -72,6 +77,8 @@ def parse_args(argv: list[str] | None = None) -> Args:
                     overlaps=namespace.overlaps,
                     thresholds=namespace.thresholds,
                 )
+            case "mcp-serve":
+                return McpServeArgs()
     except ValueError as error:
         parser.error(str(error))  # exits with code 2, like other bad arguments
 
@@ -143,6 +150,11 @@ def build_parser() -> argparse.ArgumentParser:
         type=cosine,
         default=[0.5, 0.55, 0.6, 0.65, 0.7],
         help="minimum scores to compare on the configured chunk setting",
+    )
+
+    subcommands.add_parser(
+        "mcp-serve",
+        help="publish policy search and customer lookup as an MCP server on stdio",
     )
 
     return parser

@@ -3,6 +3,7 @@
 from .domain import Category, Customer, Priority, Product, Ticket, TicketClassification
 from .knowledge import Chunk, EvalQuestion, KnowledgePassage
 from .memory import Memory, Outcome, Recall, memory_text
+from .published import CustomerLookup, PolicyPassage, PolicySearchResult
 from .reply import Citation, Reply
 from .results import ClassifiedTicket, EscalatedTicket, ResolvedTicket, TicketResult
 from .retrieval import (
@@ -31,6 +32,7 @@ __all__ = [
     "Citation",
     "ClassifiedTicket",
     "Customer",
+    "CustomerLookup",
     "Escalated",
     "EscalatedTicket",
     "Escalation",
@@ -41,6 +43,8 @@ __all__ = [
     "Memory",
     "NotEscalated",
     "Outcome",
+    "PolicyPassage",
+    "PolicySearchResult",
     "Priority",
     "Product",
     "Recall",

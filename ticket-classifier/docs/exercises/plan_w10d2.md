@@ -31,20 +31,20 @@ process. The server is a second door to the same functions.
 
 ## Part 1: The server
 
-1. [ ] Read the MCP SDK docs for the pinned version (1.30): `FastMCP` tool schemas from
+1. [x] Read the MCP SDK docs for the pinned version (1.30): `FastMCP` tool schemas from
    `Annotated` and Pydantic return types, `lifespan`, structured output of a list
    (the `"result"` wrapper the exercise warns about).
-2. [ ] Model `PolicyHit` in `models/knowledge.py`, built from `KnowledgePassage`.
-3. [ ] `tools/server.py`: `build_server(knowledge, customers)` with `search_policy` and
+2. [x] Model `PolicyHit` in `models/knowledge.py`, built from `KnowledgePassage`.
+3. [x] `tools/server.py`: `build_server(knowledge, customers)` with `search_policy` and
    `look_up_customer`. No hand-written schema.
-4. [ ] `mcp-serve` subcommand in `cli/`: loads settings, opens the knowledge base in
+4. [x] `mcp-serve` subcommand in `cli/`: loads settings, opens the knowledge base in
    the server's lifespan, runs stdio. Logging to stderr and the file, no OTel.
-5. [ ] `make mcp-serve` target. README: settings, privacy note, how a client starts it
+5. [x] ~~`make mcp-serve` target~~ (see below). README: settings, privacy note, how a client starts it
    (`MCP_SERVER_COMMAND=uv`, `MCP_SERVER_ARGS='["run", "ticket-classifier", "mcp-serve"]'`).
 
 ## Part 2: Tests
 
-6. [ ] `tests/test_mcp_server.py`, offline: `build_server(StubKnowledge(...), stub
+6. [x] `tests/test_mcp_server.py`, offline: `build_server(StubKnowledge(...), stub
    customers)` through our D1 `in_memory_connect` and `open_session`. Assert:
    - both tools are listed;
    - the schemas come from the hints: `query` and `customer_id` required, `k` an
@@ -53,26 +53,51 @@ process. The server is a second door to the same functions.
      passes `k` on;
    - `k=50` is an error, not a call to the knowledge base;
    - `look_up_customer` returns a known record and `found: false` for an unknown id.
-7. [ ] "Written once": the served `look_up_customer` equals `get_customer` for the same
+7. [x] "Written once": the served `look_up_customer` equals `get_customer` for the same
    id (dumped), with the real fixture file.
-8. [ ] One stdio test (marked `db`, needs `make db-up`): our D1 client starts
+8. [x] ~~One stdio test (marked `db`, needs `make db-up`)~~ by hand (see below): our D1 client starts
    `ticket-classifier mcp-serve`, lists both tools and gets passages for "how long
    until my refund arrives?". This replaces the exercise's `run_mcp_server.py`.
-9. [ ] `make lint`, `make format`, `make test`. README (layout, commands, privacy),
+9. [x] `make lint`, `make format`, `make test`. README (layout, commands, privacy),
    `docs/workflow.md` (a short diagram of the server), summary `summary_w10d2.md`.
 10. [ ] Branch and pull request. **Ask first.**
 
+## Changes during implementation
+
+- **Public models in `models/published.py`:** `PolicySearchResult` (a list of
+  `PolicyPassage`, built from `KnowledgePassage`) and `CustomerLookup` (`found`,
+  `customer_id`, `customer`). They are the tools' output schemas, so the workflow's
+  own models and their notes stay private. A model instead of a bare list: no
+  `"result"` wrapper.
+- **No lifespan:** `mcp-serve` opens the knowledge base around `server.run()`, with
+  autocommit (`open_knowledge_base(..., autocommit=True)`): a server holds no
+  transaction open for hours, and one failed query does not break the next ones.
+  The index is checked before the first request.
+- **`PolicySearch` protocol in `tools/server.py`:** `nodes/` has `KnowledgeSearch`,
+  but `tools/` must not import `nodes/`.
+- **No `make mcp-serve`:** a stdio server waits for a client on stdin; started by
+  hand it does nothing useful. The README shows the client settings instead.
+- **The stdio proof is by hand, not a test:** a test would need the real embedding
+  model and a committed index in the test database. Checked once: our D1 client
+  started `uv run ticket-classifier mcp-serve`, listed both tools, got
+  `refunds.md#0`, `#1`, `#2` for "how long until my refund arrives?", a customer, and
+  `found: false` for an unknown id.
+- **`in_memory_connect`** moved from `test_mcp_tools.py` to `tests/helpers.py`, so both
+  test files use it.
+- **No telemetry in `mcp-serve`:** `main` skips `configure_telemetry`; the server
+  makes no model call.
+
 ## Expected outcome
 
-- [ ] A `FastMCP` server publishes `search_policy` and `look_up_customer`; both
+- [x] A `FastMCP` server publishes `search_policy` and `look_up_customer`; both
       schemas come from type hints.
-- [ ] `build_server` takes the knowledge base and the customer lookup as arguments.
-- [ ] Both tools call the existing functions; nothing is rewritten.
-- [ ] `ticket-classifier mcp-serve` runs it over stdio; the logic lives in the package.
-- [ ] Our D1 client calls both tools over stdio, importing no tool code.
-- [ ] Offline tests over the in-memory transport with a stub knowledge base,
+- [x] `build_server` takes the knowledge base and the customer lookup as arguments.
+- [x] Both tools call the existing functions; nothing is rewritten.
+- [x] `ticket-classifier mcp-serve` runs it over stdio; the logic lives in the package.
+- [x] Our D1 client calls both tools over stdio, importing no tool code.
+- [x] Offline tests over the in-memory transport with a stub knowledge base,
       including served equals native.
-- [ ] Earlier tests still pass; the workflow is unchanged.
+- [x] Earlier tests still pass; the workflow is unchanged.
 - [ ] Work on a branch with an open pull request.
 
 ## Detours: exercise parts that should not stay

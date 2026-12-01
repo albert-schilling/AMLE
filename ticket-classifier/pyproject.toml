@@ -1,6 +1,6 @@
 [project]
 name = "ticket-classifier"
-version = "0.1.0"
+version = "0.2.0"
 description = "Classifies tickets with the help of AI."
 readme = "README.md"
 authors = [

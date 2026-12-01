@@ -234,6 +234,31 @@ MCP_SERVER_ARGS=["services/order_status_server.py"]
 - Arguments and results (order ids, tracking numbers) stay on the console and in the
   event log. Telemetry gets tool names, the number of calls and of errors.
 
+### Our own MCP server
+
+`ticket-classifier mcp-serve` publishes two of our capabilities over stdio, for
+another team's agent: `search_policy(query, k=3)` (the knowledge base search, `k`
+from 1 to 10) and `look_up_customer(customer_id)`. The tools call the functions the
+workflow uses; the type hints are their schema. A client starts it like this:
+
+```sh
+MCP_SERVER_COMMAND=uv
+MCP_SERVER_ARGS=["run", "ticket-classifier", "mcp-serve"]
+```
+
+- It needs the database and the index (`make db-up`, `make kb-index`); it reads
+  `DATABASE_URL` from `.env`, not from the client. Not ready: exit code 2.
+- Each passage has `source` and `ordinal`, so a client can cite it as
+  `refunds.md#1`. No minimum score is applied: the client gets the scores.
+- An unknown customer is a result: `found` is false, `customer` null.
+- The results are public models (`models/published.py`): their schemas are the
+  tools' output schemas, separate from the workflow's own models.
+- **Privacy:** `look_up_customer` hands out name, email, plan and refund count to
+  whoever starts the server. Stdio only, so only a local process with access to this
+  folder can. A network transport would need auth first.
+- Stdout is the protocol: the server logs to stderr and the log file, and sends no
+  telemetry.
+
 ## Observability
 
 Traces, metrics and logs go to a local Docker stack (OpenTelemetry Collector, Tempo,
@@ -280,16 +305,16 @@ Packages under `src/ticket_classifier/`, grouped by role:
 
 | Package | Role |
 | --- | --- |
-| `cli/` | `main.py` (entry point, exit codes), `args.py` (one typed object per subcommand), `tickets.py` (`run`, `resume`), `kb.py` (`kb-index`, `kb-eval`) |
+| `cli/` | `main.py` (entry point, exit codes), `args.py` (one typed object per subcommand), `tickets.py` (`run`, `resume`), `kb.py` (`kb-index`, `kb-eval`), `serve.py` (`mcp-serve`) |
 | `workflow/` | `graph.py` (build the graph, write the mermaid diagram), `runner.py` (one thread per ticket, streamed; resume paused or crashed runs), `checkpoint.py` (SQLite checkpointer, run status) |
 | `nodes/` | one file per node, the routers, the node names and edge labels, `context.py` (runtime context: knowledge base, memory store, tools, query writer, strategy chooser; not saved) |
 | `llm/` | every model call. `client.py` (Anthropic client), `prompts/` (system prompts and user messages, one file per call, `common.py` for shared parts), `tool_use.py` (the tool calls for a ticket, bounded), `triage.py` (category and priority, structured output), `strategies.py` (how hard to search, fallback `iterative`), `queries.py` (search query or reword, fallback ticket text), `replies.py` (the reply call; `Reply` with citations from the answer) |
 | `knowledge/` | `documents.py`, `chunking.py`, `embedder.py` (fastembed), `store.py` (PostgreSQL), `evaluation.py` (kb-eval) |
-| `tools/` | `session.py` (one MCP session per command, in a blocking portal), `mcp_tools.py` (the server's tools in Anthropic shape, calls and their errors as data) |
+| `tools/` | `session.py` (one MCP session per command, in a blocking portal), `mcp_tools.py` (the server's tools in Anthropic shape, calls and their errors as data), `server.py` (our own MCP server) |
 | `memory/` | `store.py`: customer memories in PostgreSQL, one line per ticket, recalled per customer |
 | `observability/` | `logging_config.py` (console, `LOG_FILE`), `event_log.py` (`EVENT_LOG_FILE`, local only), `otel.py` (OTel settings, TraceVerde), `logs.py` (safe log lines to Loki), `spans.py` (ticket span and its attributes) |
 | `storage/` | `tickets.py` (read tickets, write or merge results), `customers.py` (customer records; swap for a DB later) |
-| `models/` | data only: `domain.py` (input), `state.py` (graph state), `results.py` (output rows), `knowledge.py` (chunks, passages, labelled questions), `retrieval.py` (retrieval state, strategy, the model's query and strategy answers), `reply.py` (draft reply, citations), `memory.py` (recalled memories, the memory line), `tools.py` (tool calls and their results) |
+| `models/` | data only: `domain.py` (input), `state.py` (graph state), `results.py` (output rows), `knowledge.py` (chunks, passages, labelled questions), `retrieval.py` (retrieval state, strategy, the model's query and strategy answers), `reply.py` (draft reply, citations), `memory.py` (recalled memories, the memory line), `tools.py` (tool calls and their results), `published.py` (what our MCP server hands out) |
 | `config.py` | settings, and which model each call uses |
 | `database.py` | the PostgreSQL connection the knowledge base and the memory share |
 

@@ -1,11 +1,15 @@
 """Shared test data; fixtures stay in conftest.py."""
 
 from collections.abc import Sequence
-from datetime import date
+from contextlib import AbstractAsyncContextManager
+from datetime import date, timedelta
 
 import numpy as np
 from anthropic.types import Message, ToolParam
 from langgraph.runtime import Runtime
+from mcp import ClientSession
+from mcp.server.fastmcp import FastMCP
+from mcp.shared.memory import create_connected_server_and_client_session
 from pydantic import JsonValue
 
 from ticket_classifier.config import get_settings
@@ -30,6 +34,7 @@ from ticket_classifier.nodes.context import (
     WorkflowContext,
 )
 from ticket_classifier.tools import NoTools
+from ticket_classifier.tools.session import Connect
 
 HIGH = TicketClassification(category="billing", priority="high")
 LOW = TicketClassification(category="billing", priority="low")
@@ -304,3 +309,15 @@ def reply_message(*blocks: dict, stop_reason: str = "end_turn") -> Message:
             "usage": {"input_tokens": 1, "output_tokens": 1},
         }
     )
+
+
+def in_memory_connect(server: FastMCP, timeout: timedelta) -> Connect:
+    """A connection to a server in this process, like ``stdio_connect`` for a
+    subprocess."""
+
+    def connect() -> AbstractAsyncContextManager[ClientSession]:
+        return create_connected_server_and_client_session(
+            server, read_timeout_seconds=timeout
+        )
+
+    return connect

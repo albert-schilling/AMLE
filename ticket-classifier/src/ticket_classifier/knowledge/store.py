@@ -84,11 +84,12 @@ def create_schema(connection: psycopg.Connection) -> None:
 
 @contextmanager
 def open_knowledge_base(
-    settings: Settings, embedder: Embedder
+    settings: Settings, embedder: Embedder, *, autocommit: bool = False
 ) -> Generator[KnowledgeBase]:
     """The knowledge base on its own connection, the schema made sure of. The block
-    is one transaction: committed on success."""
-    with open_database(settings.database_url) as connection:
+    is one transaction, committed on success; with ``autocommit``, each statement
+    is its own, for a long-running server."""
+    with open_database(settings.database_url, autocommit=autocommit) as connection:
         create_schema(connection)
         yield KnowledgeBase(
             connection, embedder, settings.chunk_size, settings.chunk_overlap

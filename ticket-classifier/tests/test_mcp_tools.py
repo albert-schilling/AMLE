@@ -1,30 +1,16 @@
 """The MCP client against a server in this process: no subprocess, no network."""
 
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from contextlib import asynccontextmanager
 from datetime import timedelta
 
 import anyio
 import pytest
-from mcp import ClientSession
+from helpers import in_memory_connect
 from mcp.server.fastmcp import FastMCP
-from mcp.shared.memory import create_connected_server_and_client_session
 
 from ticket_classifier.config import Settings
 from ticket_classifier.tools import NoTools, ToolServerUnavailableError, open_tools
-from ticket_classifier.tools.session import Connect, open_session
-
-
-def in_memory_connect(server: FastMCP, timeout: timedelta) -> Connect:
-    """A connection to a server in this process, like ``stdio_connect`` for a
-    subprocess."""
-
-    def connect() -> AbstractAsyncContextManager[ClientSession]:
-        return create_connected_server_and_client_session(
-            server, read_timeout_seconds=timeout
-        )
-
-    return connect
-
+from ticket_classifier.tools.session import open_session
 
 server = FastMCP("test-orders")
 

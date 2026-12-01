@@ -165,6 +165,23 @@ flowchart TD
     unknown & timeout & err --> model["sent to Claude as is_error,<br/>the ticket goes on"]
 ```
 
+### Our own server
+
+The other direction: `ticket-classifier mcp-serve` publishes our knowledge base
+search and customer lookup to another team's agent. The workflow does not use it;
+it calls the same functions in process.
+
+```mermaid
+flowchart LR
+    client["another team's agent<br/>(MCP client)"] -- "MCP over stdio" --> server
+    subgraph serve["ticket-classifier mcp-serve"]
+        server["tools/server.py<br/>FastMCP"] --> search["search_policy<br/>→ KnowledgeBase.search"]
+        server --> lookup["look_up_customer<br/>→ get_customer"]
+    end
+    search --> db[(PostgreSQL)]
+    lookup --> customers[(fixtures/customers.json)]
+```
+
 ## Model calls per ticket
 
 ```mermaid

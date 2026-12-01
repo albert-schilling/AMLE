@@ -86,7 +86,6 @@ Tests:
 
 Refactor:
 
-- #35 Move OTel out of `cli/main.py`, e.g. into a `command_span()` helper.
 - #36 One naming style for attributes: `ticket_id`, `run_mode` vs `ticket.status`,
   `ticket.reused`. Update collector, dashboards and README with it.
 
@@ -117,9 +116,9 @@ items are done, so references keep working.
   13 list recent orders, 20 does recall help, 21 history for triage and reviewer, 29
   custom service name, 32 traceparent test, 42 one query for two questions.
 - **Low** (later, or only with a new need): 5 read drafts again, 11 several servers,
-  14 guard for write tools, 17 review queue or UI, 18 several questions per pause, 35
-  OTel out of `cli/main.py`, 36 attribute naming, 38 customers from a database, 39
-  Postgres checkpointer, 40 visualise imports.
+  14 guard for write tools, 17 review queue or UI, 18 several questions per pause, 36
+  attribute naming, 38 customers from a database, 39 Postgres checkpointer, 40
+  visualise imports.
 
 ### By size
 
@@ -127,8 +126,7 @@ items are done, so references keep working.
   drafts again, 6 unrelated passages, 7 model query vs raw text, 8 cheaper query model,
   9 measure the router, 10 cite tool results, 11 several servers, 12 one call less, 20
   does recall help, 21 history for triage and reviewer, 27 ticket error rate, 29 custom
-  service name, 32 traceparent test, 35 OTel out of `cli/main.py`, 42 one query for
-  two questions.
+  service name, 32 traceparent test, 42 one query for two questions.
 - **Large** (many files, new data or a design decision first): 13 list recent orders,
   14 guard for write tools, 15 team assignment, 17 review queue or UI, 18 several
   questions per pause, 19 memory retention, 23 triage evals, 24 prompt examples and
