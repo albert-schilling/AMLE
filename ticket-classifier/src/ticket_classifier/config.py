@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     tool_max_tokens: int = Field(default=500, gt=0)  # tool calls, no prose
     tool_max_calls: int = Field(default=3, ge=1)  # tool calls per ticket, all rounds
     tool_timeout_seconds: float = Field(default=10, gt=0)  # per tool call
+    # Offer issue_refund (order server). Every refund still waits for a person.
+    refunds_enabled: bool = False
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_file: Path | None = None  # also write the logs to this file, if set
     event_log_file: Path = Path("output/events.jsonl")  # one JSON line per event

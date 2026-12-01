@@ -66,7 +66,9 @@ def parse_args(argv: list[str] | None = None) -> Args:
                 return ResumeArgs(
                     ticket_id=namespace.ticket_id,
                     answer=HumanAnswer(
-                        approved=namespace.approved, note=namespace.note
+                        approved=namespace.approved,
+                        note=namespace.note,
+                        refund_approved=namespace.approve_refund,
                     ),
                 )
             case "kb-index":
@@ -121,6 +123,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="no human takes over the ticket",
     )
     resume.add_argument("--note", default="", help="the human's note on the decision")
+    resume.add_argument(
+        "--approve-refund",
+        action="store_true",
+        help="issue the refunds the ticket waits for (default: none)",
+    )
 
     subcommands.add_parser(
         "kb-index",

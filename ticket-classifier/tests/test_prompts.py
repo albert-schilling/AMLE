@@ -2,7 +2,7 @@ from datetime import date
 
 from helpers import HIGH, REFUND_PASSAGE, TODAY
 
-from ticket_classifier.llm.prompts import create_prompt, reply_content
+from ticket_classifier.llm.prompts import SYSTEM_PROMPT, create_prompt, reply_content
 from ticket_classifier.models import Customer, KnowledgePassage
 
 ALICE = Customer(
@@ -78,3 +78,7 @@ def test_reply_content_without_passages_has_no_search_results(make_ticket):
     blocks = reply_content(make_ticket(), None, HIGH, [], today=TODAY)
 
     assert [block["type"] for block in blocks] == ["text", "text"]
+
+
+def test_triage_is_asked_whether_the_ticket_wants_money_back():
+    assert "asks_for_refund: true if the customer asks for money back" in SYSTEM_PROMPT

@@ -91,12 +91,15 @@ def record_recall(span: trace.Span, recalled: Recall) -> None:
 
 
 def record_tool_use(span: trace.Span, tool_use: ToolUse) -> None:
-    """Which tools were called and how many failed; never arguments or results."""
+    """Which tools were called, how many failed or were blocked, how many refunds
+    wait for approval; never arguments or results."""
     span.set_attributes(
         {
             "tools.calls": len(tool_use.calls),
             "tools.names": [call.name for call in tool_use.calls],
             "tools.errors": tool_use.errors,
+            "tools.blocked": tool_use.blocked,
+            "refunds.requested": len(tool_use.refund_requests),
         }
     )
 

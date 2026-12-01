@@ -231,7 +231,10 @@ def test_run_and_resume_export_no_ticket_customer_policy_query_or_reply_text(
     assert "attempt 1 of 3" in bodies
     assert "recalled 1 memories: T-0" in bodies  # the id is safe, the text is not
     assert "memory written" in bodies
-    assert "1 tool calls, 0 failed: get_order_status" in bodies
+    assert (
+        "1 tool calls, 0 failed, 0 blocked, 0 refunds to approve: get_order_status"
+        in (bodies)
+    )
     for private in (
         "private order",
         "private memory",

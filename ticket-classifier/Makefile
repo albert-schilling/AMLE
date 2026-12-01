@@ -54,9 +54,10 @@ run:
 
 
 # Answer a paused ticket; no model call. Usage: make approve TICKET=T-1 NOTE="..."
+# REFUND=1 also issues the refunds the ticket waits for.
 approve decline:
-	@test -n "$(TICKET)" || { echo "Usage: make $@ TICKET=<id> [NOTE=\"...\"]"; exit 2; }
-	uv run ticket-classifier resume "$(TICKET)" --$@ --note "$(NOTE)"
+	@test -n "$(TICKET)" || { echo "Usage: make $@ TICKET=<id> [NOTE=\"...\"] [REFUND=1]"; exit 2; }
+	uv run ticket-classifier resume "$(TICKET)" --$@ --note "$(NOTE)" $(if $(REFUND),--approve-refund)
 
 # Start from scratch: the next run classifies every ticket again.
 reset:

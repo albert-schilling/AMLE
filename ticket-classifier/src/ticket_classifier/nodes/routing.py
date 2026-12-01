@@ -2,21 +2,40 @@ from typing import Literal
 
 from ..config import get_settings
 from ..models import RetrievalStrategy, TicketState
-from .names import MARK_HANDLED, REFORMULATE, RETRIEVAL_DONE, WRITE_PENDING_MEMORY
+from .names import (
+    ISSUE_REFUNDS,
+    MARK_HANDLED,
+    REFORMULATE,
+    RETRIEVAL_DONE,
+    WRITE_MEMORY,
+    WRITE_PENDING_MEMORY,
+)
 
 
-def route_by_priority(
+def route_after_draft(
     state: TicketState,
 ) -> Literal["write_pending_memory", "mark_handled"]:
-    """High priority goes to a human (remembered first), everything else is handled
-    automatically.
+    """High priority, a ticket asking for money back, or a refund to approve goes to
+    a human (remembered first); everything else is handled automatically. A refund
+    asked for in the ticket reaches a person even if no refund tool was called.
 
     Returns node names: LangGraph reads the possible targets from the ``Literal``
     return type, so no path map is needed.
     """
-    if state["classification"].priority == "high":
+    classification = state["classification"]
+    high = classification.priority == "high"
+    if high or classification.asks_for_refund or state["tool_use"].refund_requests:
         return WRITE_PENDING_MEMORY
     return MARK_HANDLED
+
+
+def route_after_review(
+    state: TicketState,
+) -> Literal["issue_refunds", "write_memory"]:
+    """Approved refunds are issued; otherwise the ticket is done."""
+    if state.get("refunds_approved") and state["tool_use"].refund_requests:
+        return ISSUE_REFUNDS
+    return WRITE_MEMORY
 
 
 def route_by_strategy(state: TicketState) -> RetrievalStrategy:

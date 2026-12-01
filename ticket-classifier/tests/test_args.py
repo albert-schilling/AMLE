@@ -24,8 +24,16 @@ def test_run_without_tickets_file():
 )
 def test_resume_builds_the_answer(flag, approved):
     assert parse_args(["resume", "T-1", flag, "--note", "ok"]) == ResumeArgs(
-        ticket_id="T-1", answer={"approved": approved, "note": "ok"}
+        ticket_id="T-1",
+        answer={"approved": approved, "note": "ok", "refund_approved": False},
     )
+
+
+def test_resume_can_approve_the_refunds():
+    args = parse_args(["resume", "T-1", "--decline", "--approve-refund"])
+
+    assert isinstance(args, ResumeArgs)
+    assert args.answer == {"approved": False, "note": "", "refund_approved": True}
 
 
 def test_kb_index():

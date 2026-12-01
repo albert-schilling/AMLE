@@ -1,6 +1,6 @@
 """What the graph carries and saves in checkpoints."""
 
-from typing import Annotated, Literal, TypedDict
+from typing import Annotated, Literal, NotRequired, TypedDict
 
 from pydantic import BaseModel, Field
 
@@ -9,7 +9,7 @@ from .knowledge import KnowledgePassage
 from .memory import Recall
 from .reply import Reply
 from .retrieval import Retrieval
-from .tools import ToolUse
+from .tools import RefundRequest, ToolCall, ToolUse
 
 
 class NotEscalated(BaseModel):
@@ -45,6 +45,13 @@ class TicketUpdate(TypedDict, total=False):
     """Draft with cited policies, for a person to send."""
 
     escalation: Escalation
+
+    refunds_approved: bool
+    """The reviewer's answer on the refunds in ``tool_use``; missing without review."""
+
+    refunds: tuple[ToolCall, ...]
+    """The approved refunds, issued after the review: paid, skipped as already
+    paid, or failed."""
 
     memory_written: bool
     """False: the ticket had no customer id, or its memory was already there."""
@@ -82,9 +89,13 @@ class EscalationRequest(TypedDict):
     reply: Reply
     """The draft; its citations name the policies it uses."""
 
+    refunds: list[RefundRequest]
+    """Refunds waiting for approval; empty if none was asked for."""
+
 
 class HumanAnswer(TypedDict):
     """A person's answer to a paused ticket: the return value of ``interrupt()``."""
 
     approved: bool  # True: a human takes over the ticket
     note: str
+    refund_approved: NotRequired[bool]  # True: issue the refunds; missing: False

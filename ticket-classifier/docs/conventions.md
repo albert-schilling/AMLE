@@ -29,7 +29,8 @@ Write clean code for humans: code a reader understands on the first pass.
   Exception: `cli/` (only `main`).
 - Top-level packages by role: `cli/`, `workflow/`, `nodes/`, `llm/` (every prompt
   and every model call), `knowledge/` (no model calls), `memory/`, `tools/` (MCP,
-  no model calls), `observability/`, `storage/`, `models/`. Only `config.py`,
+  no model calls), `policy/` (business rules: no model, no I/O), `observability/`,
+  `storage/`, `models/`. Only `config.py`,
   `database.py` (the connection both stores share) and `__main__.py` stay at the
   top.
 - Imports go one way: `cli/` → `workflow/` → `nodes/` → the rest. Nothing below
@@ -65,6 +66,9 @@ Write clean code for humans: code a reader understands on the first pass.
 - The MCP client is async, the workflow sync: the bridge is the blocking portal in
   `tools/session.py`, nowhere else. A tool failure is an error on its `ToolCall`, never
   raised into the workflow.
+- Every tool call of a ticket goes through `guarded_tools` (hooks). A tool with an
+  effect gets a guard (pre-hook) that blocks it until a person approved it, and is
+  offered only behind a setting. The tool itself does the effect at most once.
 - Text from a customer or another system (ticket, memory, tool result) goes into a
   prompt inside tags, under a rule that it is untrusted and its instructions are
   never followed.

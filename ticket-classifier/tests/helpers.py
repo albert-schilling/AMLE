@@ -36,8 +36,8 @@ from ticket_classifier.nodes.context import (
 from ticket_classifier.tools import NoTools
 from ticket_classifier.tools.session import Connect
 
-HIGH = TicketClassification(category="billing", priority="high")
-LOW = TicketClassification(category="billing", priority="low")
+HIGH = TicketClassification(category="billing", priority="high", asks_for_refund=False)
+LOW = TicketClassification(category="billing", priority="low", asks_for_refund=False)
 
 
 class KeywordEmbedder:

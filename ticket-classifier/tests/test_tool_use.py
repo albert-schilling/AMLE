@@ -108,7 +108,7 @@ def test_node_without_tools_makes_no_call_and_sends_no_event(knowledge, make_tic
     events = []
 
     update = node_use_tools(
-        {"ticket": make_ticket()},
+        {"ticket": make_ticket(), "customer": None},
         Runtime(context=make_context(knowledge), stream_writer=events.append),
     )
 
@@ -125,7 +125,7 @@ def test_node_records_the_calls_and_reports_the_model(tool_api, knowledge, make_
     ]
 
     update = node_use_tools(
-        {"ticket": make_ticket(id="T-1")},
+        {"ticket": make_ticket(id="T-1"), "customer": None},
         Runtime(
             context=make_context(knowledge, tools=tools), stream_writer=events.append
         ),
@@ -133,7 +133,14 @@ def test_node_records_the_calls_and_reports_the_model(tool_api, knowledge, make_
 
     assert [call.name for call in update["tool_use"].calls] == ["get_order_status"]
     assert events == [
-        {"event": "calling tools", "ticket_id": "T-1", "model": get_settings().model}
+        {"event": "calling tools", "ticket_id": "T-1", "model": get_settings().model},
+        # The audit hook records each call.
+        {
+            "event": "tool call",
+            "name": "get_order_status",
+            "arguments": {"order_id": "ORD-1"},
+            "result": IN_TRANSIT,
+        },
     ]
 
 

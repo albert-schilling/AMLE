@@ -74,7 +74,7 @@ def test_resume_passes_the_answer(resume, flag, approved):
 
     ticket_id, answer, _ = resume.call_args.args
     assert ticket_id == "T-1"
-    assert answer == {"approved": approved, "note": "ok"}
+    assert answer == {"approved": approved, "note": "ok", "refund_approved": False}
 
 
 def test_resume_returns_2_without_paused_run(resume):

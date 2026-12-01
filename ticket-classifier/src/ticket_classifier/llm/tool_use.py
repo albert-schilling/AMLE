@@ -34,8 +34,9 @@ class ToolProvider(Protocol):
 def use_tools(ticket: Ticket, tools: ToolProvider) -> ToolUse:
     """Let the model call the tools the ticket needs, at most ``TOOL_MAX_CALLS``.
 
-    No tools: no model call. A failed tool is sent back as an error for the model to
-    react to, and kept on the ``ToolCall``. An ``APIError`` is raised: the ticket
+    No tools: no model call. A failed or blocked tool is sent back as an error for
+    the model to react to, and kept on the ``ToolCall``. The tools' hooks record
+    every call. An ``APIError`` is raised: the ticket
     fails like a triage failure.
     """
     schemas = tools.schemas()
@@ -60,6 +61,9 @@ def use_tools(ticket: Ticket, tools: ToolProvider) -> ToolUse:
         requested = [block for block in response.content if block.type == "tool_use"]
 
         if response.stop_reason != "tool_use" or not requested:
+            # Why the model stopped; can quote the ticket: console only.
+            text = " ".join(b.text for b in response.content if b.type == "text")
+            logger.debug("Tool calls end (%s): %s", response.stop_reason, text)
             break  # done, refused or cut off: keep what was looked up so far
 
         # Over the bound: the rest of this turn is not run, and no turn follows.
@@ -90,17 +94,20 @@ def run_tool(tools: ToolProvider, block: ToolUseBlock) -> ToolCall:
     except ValueError:
         return ToolCall(name=block.name, arguments={}, error="invalid arguments")
 
-    call = tools.call(block.name, arguments)
-
-    # Arguments and result can quote the ticket or the customer: console only.
-    logger.info("Tool %s(%s): %s", call.name, call.arguments, call.result or call.error)
-
-    return call
+    return tools.call(block.name, arguments)
 
 
 def tool_result(block: ToolUseBlock, call: ToolCall) -> ToolResultBlockParam:
-    """The answer to one ``tool_use`` block, matched by its id."""
+    """The answer to one ``tool_use`` block, matched by its id. A blocked call is
+    an error for the model: the tool did not run."""
 
+    if call.blocked is not None:
+        return {
+            "type": "tool_result",
+            "tool_use_id": block.id,
+            "content": f"Blocked: {call.blocked.reason}",
+            "is_error": True,
+        }
     if call.error is not None:
         return {
             "type": "tool_result",

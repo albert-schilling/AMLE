@@ -34,7 +34,11 @@ class TicketClassification(BaseModel):
     """The model's structured output."""
 
     # No extra fields: the JSON schema sent to the model forbids them too.
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
     category: Category
     priority: Priority
+
+    asks_for_refund: bool
+    """True if the customer asks for money back: a refund, part of one, or
+    compensation. Such a ticket always goes to a person."""

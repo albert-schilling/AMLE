@@ -49,7 +49,9 @@ def test_escalation_request_with_models_survives_the_serializer():
         "answer_format": {"approved": "bool", "note": "str"},
         "ticket": Ticket(id="T-1", text="x"),
         "customer": None,
-        "classification": TicketClassification(category="billing", priority="high"),
+        "classification": TicketClassification(
+            category="billing", priority="high", asks_for_refund=False
+        ),
         "policies": [
             KnowledgePassage(source="refunds.md", ordinal=1, text="5 days", score=0.9)
         ],

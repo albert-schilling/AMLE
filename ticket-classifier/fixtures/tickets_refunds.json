@@ -1,0 +1,17 @@
+[
+  {
+    "id": "T-8001",
+    "customer_id": "1001",
+    "text": "Order ORD-1042 arrived with a scratched case. Please refund 20 euros of it, I will keep it."
+  },
+  {
+    "id": "T-8002",
+    "customer_id": "1001",
+    "text": "I returned order ORD-1043 last week. Please refund the full 649 euros."
+  },
+  {
+    "id": "T-8003",
+    "customer_id": "1002",
+    "text": "Order ORD-2001 never came. I want 100 euros back for the trouble."
+  }
+]

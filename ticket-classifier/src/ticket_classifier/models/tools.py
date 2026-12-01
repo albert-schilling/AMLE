@@ -1,12 +1,53 @@
-"""Calls to tools from connected services (MCP), made for one ticket."""
+"""Calls to tools from connected services (MCP), made for one ticket, and the
+refunds a person has to approve."""
 
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, JsonValue, model_validator
 
+Approver = Literal["support_lead", "billing_manager"]
+"""Who may approve a refund; ``policy/refunds.py`` decides which one."""
+
+
+class RefundRequest(BaseModel):
+    """A refund the model asked for, checked against the order, waiting for a
+    person."""
+
+    model_config = ConfigDict(frozen=True, use_attribute_docstrings=True)
+
+    order_id: str
+
+    amount: float
+    """Euros, as the model asked; never more than ``amount_paid``."""
+
+    amount_paid: float
+    """What the customer paid for the order, from the order system."""
+
+    approver: Approver
+
+    reason: str
+    """The policy rule that chose the approver, for the reviewer."""
+
+    def matches(self, order_id: str, amount: float) -> bool:
+        """The same refund: same order, same amount to the cent."""
+        return self.order_id == order_id and round(self.amount, 2) == round(amount, 2)
+
+
+class Block(BaseModel):
+    """Why a pre-hook stopped a tool call before it ran."""
+
+    model_config = ConfigDict(frozen=True, use_attribute_docstrings=True)
+
+    reason: str
+    """Sent to the model; names no customer data."""
+
+    refund: RefundRequest | None = None
+    """Set when a person can approve the call; None when it is refused outright."""
+
 
 class ToolCall(BaseModel):
-    """One tool call and what came back: a result or an error, never both."""
+    """One tool call and what came back: a result, an error, or a block, exactly
+    one of them."""
 
     model_config = ConfigDict(frozen=True, use_attribute_docstrings=True)
 
@@ -23,10 +64,14 @@ class ToolCall(BaseModel):
     """Why the call failed: raised by the tool, unknown tool, timeout, server gone.
     Can quote data: never exported."""
 
+    blocked: Block | None = None
+    """A pre-hook stopped the call: the tool never ran."""
+
     @model_validator(mode="after")
-    def result_or_error(self) -> Self:
-        if (self.result is None) == (self.error is None):
-            raise ValueError("a tool call has either a result or an error")
+    def one_outcome(self) -> Self:
+        outcomes = [self.result, self.error, self.blocked]
+        if sum(outcome is not None for outcome in outcomes) != 1:
+            raise ValueError("a tool call has one of result, error or blocked")
         return self
 
 
@@ -42,3 +87,19 @@ class ToolUse(BaseModel):
     @property
     def errors(self) -> int:
         return sum(call.error is not None for call in self.calls)
+
+    @property
+    def blocked(self) -> int:
+        return sum(call.blocked is not None for call in self.calls)
+
+    @property
+    def refund_requests(self) -> tuple[RefundRequest, ...]:
+        """The refunds waiting for a person, each once, in the order asked."""
+        requests: list[RefundRequest] = []
+        for call in self.calls:
+            refund = call.blocked.refund if call.blocked else None
+            if refund and not any(
+                known.matches(refund.order_id, refund.amount) for known in requests
+            ):
+                requests.append(refund)
+        return tuple(requests)

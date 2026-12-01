@@ -12,6 +12,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import StateSnapshot
 
 from ..models import (
+    Block,
     Citation,
     Customer,
     Escalated,
@@ -19,6 +20,7 @@ from ..models import (
     Memory,
     NotEscalated,
     Recall,
+    RefundRequest,
     Reply,
     Retrieval,
     RetrievalResult,
@@ -31,6 +33,7 @@ from ..models import (
 # State types saved in checkpoints; only these (and safe built-ins) load back.
 # A missing one does not fail: it loads back as a plain dict, with a warning.
 CHECKPOINT_TYPES = [
+    Block,
     Citation,
     Customer,
     Escalated,
@@ -38,6 +41,7 @@ CHECKPOINT_TYPES = [
     Memory,
     NotEscalated,
     Recall,
+    RefundRequest,
     Reply,
     RetrievalResult,
     Retrieval,

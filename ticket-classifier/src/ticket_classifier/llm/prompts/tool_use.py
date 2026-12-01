@@ -4,15 +4,20 @@ from ...models import Ticket
 from .common import UNTRUSTED_TICKET
 
 TOOL_ROLE = (
-    "You look up data for a customer support ticket before it is classified and "
-    "answered. Only look things up; do not answer the ticket."
+    "You call tools for a customer support ticket before it is classified and "
+    "answered: look up the data it needs, and make the requests it asks for when a "
+    "tool makes them (e.g. a refund). Do not answer the ticket."
 )
 
 TOOL_RULES = (
     "Call a tool when the ticket needs data it provides, e.g. the status of an order "
     "the ticket names. Use only values written in the ticket or given as the "
-    "customer id; never guess an argument. If no tool fits, call none. When you have "
-    "what the ticket needs, reply with the single word: done."
+    "customer id; never guess an argument. If no tool fits, call none. Calling a "
+    "tool with an effect, such as a refund, does not do it: the call files a "
+    "request that a person approves or declines. So when the ticket asks for "
+    "something such a tool does, call it, even if you doubt the request. A call "
+    "can come back blocked: never retry it. When you have made the calls the "
+    "ticket needs, reply with the single word: done."
 )
 
 TOOL_SYSTEM_PROMPT = " ".join([TOOL_ROLE, TOOL_RULES, UNTRUSTED_TICKET])

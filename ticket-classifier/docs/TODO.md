@@ -39,8 +39,6 @@ items are removed; git keeps the history.
 - #13 **Customers rarely know their order id.** `list_recent_orders(customer_id)` on
   the server would find it, without a client change; decide first who may see the
   customer id.
-- #14 **Only read-only tools.** A tool with an effect (e.g. a refund) needs a guard
-  before it may be offered.
 
 ## Features
 
@@ -49,6 +47,18 @@ items are removed; git keeps the history.
   queue or UI that lists paused tickets with their `EscalationRequest`.
 - #18 **One question per pause.** A second `interrupt()` in `human_review` would need
   the resume code to answer several questions in order.
+- #43 **Refund outcomes are not in `results.json`.** `issue_refunds` keeps them in the
+  state and the log only; the reply, drafted before the review, says a person will
+  look at the refund even after it was paid.
+- #46 **Is a second refund of the same amount on one order a repeat?** The order
+  server keys a refund by order and amount, so it pays it at most once, across
+  tickets too: in the demo, T-8001 asked again for what T-8021 got, and was
+  `skipped`. That stops a complaint sent twice from being paid twice, but also a
+  second, real refund of the same amount. Decide with the owner of the order
+  system; the reviewer is not told yet that a refund was paid before.
+- #44 **The approver's role is not checked.** The policy names a support lead or a
+  billing manager; `resume` does not know who answers. Needs the review queue or UI
+  of #17.
 
 ## Customer memory
 
@@ -111,14 +121,14 @@ items are done, so references keep working.
   retention, 23 no triage evals.
 - **High** (missing requirement, wrong numbers, risk): 15 team assignment, 24 prompt
   examples and injection tests, 27 ticket error rate.
-- **Medium** (quality, cost, test gaps): 1 sentence blocks, 7 model query vs raw text,
-  8 cheaper query model, 9 measure the router, 10 cite tool results, 12 one call less,
-  13 list recent orders, 20 does recall help, 21 history for triage and reviewer, 29
-  custom service name, 32 traceparent test, 42 one query for two questions.
-- **Low** (later, or only with a new need): 5 read drafts again, 11 several servers,
-  14 guard for write tools, 17 review queue or UI, 18 several questions per pause, 36
-  attribute naming, 38 customers from a database, 39 Postgres checkpointer, 40
-  visualise imports.
+- **Medium** (quality, cost, test gaps): 1 sentence blocks, 7 model query vs raw text, 8
+  cheaper query model, 9 measure the router, 10 cite tool results, 12 one call less, 13
+  list recent orders, 20 does recall help, 21 history for triage and reviewer, 29 custom
+  service name, 32 traceparent test, 42 one query for two questions, 43 refund outcomes
+  in results, 44 approver role, 46 refund repeat key.
+- **Low** (later, or only with a new need): 5 read drafts again, 11 several servers, 17
+  review queue or UI, 18 several questions per pause, 36 attribute naming, 38 customers
+  from a database, 39 Postgres checkpointer, 40 visualise imports.
 
 ### By size
 
@@ -126,9 +136,10 @@ items are done, so references keep working.
   drafts again, 6 unrelated passages, 7 model query vs raw text, 8 cheaper query model,
   9 measure the router, 10 cite tool results, 11 several servers, 12 one call less, 20
   does recall help, 21 history for triage and reviewer, 27 ticket error rate, 29 custom
-  service name, 32 traceparent test, 42 one query for two questions.
-- **Large** (many files, new data or a design decision first): 13 list recent orders,
-  14 guard for write tools, 15 team assignment, 17 review queue or UI, 18 several
-  questions per pause, 19 memory retention, 23 triage evals, 24 prompt examples and
-  injection tests, 36 attribute naming, 38 customers from a database, 39 Postgres
-  checkpointer, 40 visualise imports.
+  service name, 32 traceparent test, 42 one query for two questions, 43 refund outcomes
+  in results, 46 refund repeat key.
+- **Large** (many files, new data or a design decision first): 13 list recent orders, 15
+  team assignment, 17 review queue or UI, 18 several questions per pause, 19 memory
+  retention, 23 triage evals, 24 prompt examples and injection tests, 36 attribute
+  naming, 38 customers from a database, 39 Postgres checkpointer, 40 visualise imports,
+  44 approver role.

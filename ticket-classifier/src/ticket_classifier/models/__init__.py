@@ -24,9 +24,11 @@ from .state import (
     TicketUpdate,
     initial_state,
 )
-from .tools import ToolCall, ToolUse
+from .tools import Approver, Block, RefundRequest, ToolCall, ToolUse
 
 __all__ = [
+    "Approver",
+    "Block",
     "Category",
     "Chunk",
     "Citation",
@@ -48,6 +50,7 @@ __all__ = [
     "Priority",
     "Product",
     "Recall",
+    "RefundRequest",
     "Reply",
     "ResolvedTicket",
     "RetrievalResult",

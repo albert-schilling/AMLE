@@ -6,7 +6,7 @@ and a priority (`low`, `medium`, `high`) with Claude, as a LangGraph workflow:
 ```
 START → get_customer → recall_memory → use_tools → choose_strategy ─ direct ───────────────────────────────────────────────────────────────────┐
                                                           │                                                                                    ▼
-                                                          └ retrieve, iterative → formulate_query → retrieve_knowledge → critique_retrieval → triage → draft_reply → high priority? → write_pending_memory → human_review ─┬→ write_memory → END
+                                                          └ retrieve, iterative → formulate_query → retrieve_knowledge → critique_retrieval → triage → draft_reply → review needed? → write_pending_memory → human_review ─┬→ write_memory → END
                                                                                         ▲                                       │                                       else → mark_handled ───────────────────────────────┘
                                                                                         └──── weak, iterative, attempts left ───┘
 ```
@@ -79,9 +79,10 @@ words from another: the second recalls the first, the third recalls nothing.
 `fixtures/tickets_orders.json` needs the order server (see [Tools](#tools-mcp)): an
 order on its way, an unknown order, and a ticket that needs no tool.
 
-### Human review of high-priority tickets
+### Human review of high-priority tickets and refunds
 
-A high-priority ticket pauses in `human_review` (`interrupt()`) and waits for a
+A high-priority ticket, one that asks for money back, or one with a refund to
+approve, pauses in `human_review` (`interrupt()`) and waits for a
 person. The run is saved in `CHECKPOINT_PATH` (SQLite, default `output/checkpoints.db`),
 so the process can exit. The run log shows what the reviewer needs (ticket, customer,
 classification, the policy passages triage saw, the draft reply) and the command to
@@ -92,7 +93,11 @@ uv run ticket-classifier resume T-3 --approve --note "Dana takes it"
 uv run ticket-classifier resume T-3 --decline --note "Bot can answer"
 make approve TICKET=T-3 NOTE="Dana takes it"   # same, via make
 make decline TICKET=T-3 NOTE="Bot can answer"
+make decline TICKET=T-3 REFUND=1               # no takeover, but issue the refunds
 ```
+
+`--approve-refund` (`REFUND=1`) issues the refunds the ticket waits for; without
+it, none is paid. It is independent of `--approve` and `--decline`.
 
 A resume needs only the ticket id (the saved run has the ticket), finishes only that
 ticket, makes no model call (the reply is drafted before the pause), writes the
@@ -211,8 +216,9 @@ customer's next ticket, `recall_memory` finds the lines closest to the new ticke
 `use_tools` offers Claude the tools of one MCP server and runs the ones it calls.
 The server is a separate program; the classifier reaches it only over the Model
 Context Protocol, as it would a server of another team.
-`services/order_status_server.py` is a stand-in for an order system: one tool,
-`get_order_status(order_id)`, reading `fixtures/orders.json`.
+`services/order_status_server.py` is a stand-in for an order system:
+`get_order_status(order_id)`, reading `fixtures/orders.json`, and
+`issue_refund(order_id, amount)`, with its ledger in `output/refunds.db`.
 
 ```sh
 # in .env
@@ -232,7 +238,29 @@ MCP_SERVER_ARGS=["services/order_status_server.py"]
 - Triage and the reply get the results in a `<tool_results>` block: data that may be
   stated, never instructions. Without tool calls the requests are unchanged.
 - Arguments and results (order ids, tracking numbers) stay on the console and in the
-  event log. Telemetry gets tool names, the number of calls and of errors.
+  event log. Telemetry gets tool names, the number of calls, errors and blocks.
+
+### Hooks and refunds
+
+Every tool call passes hooks (`tools/hooks.py`): pre-hooks may block it, post-hooks
+record it. The audit post-hook logs every call with its outcome, blocked ones too.
+
+`issue_refund` moves money, so it is offered only with `REFUNDS_ENABLED=true`
+(default false) and guarded (`tools/refunds.py`):
+
+- Refused outright, nothing to approve: no known customer, an order that is not
+  this customer's, an amount above what was paid (`amount_paid` in the order).
+- Otherwise blocked until a person approves: the ticket pauses whatever its
+  priority, the review shows the refund, `--approve-refund` issues it in
+  `issue_refunds`, through the same guard. No model call.
+- Who approves (`policy/refunds.py`): a support lead below 500 euros; a billing
+  manager from 500 euros, or for 3 or more refunds in the last 90 days. The review
+  shows the approver; `resume` does not check who answers.
+- A ticket that asks for money back goes to review even if no refund was requested:
+  triage sets `asks_for_refund`, and the router sends it to a person. The tool model
+  skips requests it doubts; this keeps them from reaching nobody.
+- The order server pays each order and amount at most once (again: `skipped`) and
+  never more than was paid.
 
 ### Our own MCP server
 
@@ -292,7 +320,8 @@ Database: `DATABASE_URL` (knowledge base and customer memory; required for `run`
 `KNOWLEDGE_QUESTIONS_PATH`. Customer memory: `MEMORY_TOP_K`, `MEMORY_MIN_SCORE`,
 `MEMORY_TEXT_MAX_CHARS` (default 500: ticket text per memory line). Tools:
 `MCP_SERVER_COMMAND`, `MCP_SERVER_ARGS` (JSON list), `TOOL_MODEL` (default: `MODEL`),
-`TOOL_MAX_TOKENS`, `TOOL_MAX_CALLS`, `TOOL_TIMEOUT_SECONDS`.
+`TOOL_MAX_TOKENS`, `TOOL_MAX_CALLS`, `TOOL_TIMEOUT_SECONDS`, `REFUNDS_ENABLED`
+(default false).
 PostgreSQL credentials: `database/.env`.
 
 OpenTelemetry (off by default): `OTEL_ENABLED`, `OTEL_SERVICE_NAME`,
@@ -310,15 +339,17 @@ Packages under `src/ticket_classifier/`, grouped by role:
 | `nodes/` | one file per node, the routers, the node names and edge labels, `context.py` (runtime context: knowledge base, memory store, tools, query writer, strategy chooser; not saved) |
 | `llm/` | every model call. `client.py` (Anthropic client), `prompts/` (system prompts and user messages, one file per call, `common.py` for shared parts), `tool_use.py` (the tool calls for a ticket, bounded), `triage.py` (category and priority, structured output), `strategies.py` (how hard to search, fallback `iterative`), `queries.py` (search query or reword, fallback ticket text), `replies.py` (the reply call; `Reply` with citations from the answer) |
 | `knowledge/` | `documents.py`, `chunking.py`, `embedder.py` (fastembed), `store.py` (PostgreSQL), `evaluation.py` (kb-eval) |
-| `tools/` | `session.py` (one MCP session per command, in a blocking portal), `mcp_tools.py` (the server's tools in Anthropic shape, calls and their errors as data), `server.py` (our own MCP server) |
+| `tools/` | `session.py` (one MCP session per command, in a blocking portal), `mcp_tools.py` (the server's tools in Anthropic shape, calls and their errors as data), `hooks.py` (pre- and post-hooks around tool calls), `refunds.py` (the refund guard), `server.py` (our own MCP server) |
+| `policy/` | business rules in plain code: `refunds.py` (who approves a refund) |
 | `memory/` | `store.py`: customer memories in PostgreSQL, one line per ticket, recalled per customer |
 | `observability/` | `logging_config.py` (console, `LOG_FILE`), `event_log.py` (`EVENT_LOG_FILE`, local only), `otel.py` (OTel settings, TraceVerde), `logs.py` (safe log lines to Loki), `spans.py` (ticket span and its attributes) |
 | `storage/` | `tickets.py` (read tickets, write or merge results), `customers.py` (customer records; swap for a DB later) |
-| `models/` | data only: `domain.py` (input), `state.py` (graph state), `results.py` (output rows), `knowledge.py` (chunks, passages, labelled questions), `retrieval.py` (retrieval state, strategy, the model's query and strategy answers), `reply.py` (draft reply, citations), `memory.py` (recalled memories, the memory line), `tools.py` (tool calls and their results), `published.py` (what our MCP server hands out) |
+| `models/` | data only: `domain.py` (input), `state.py` (graph state), `results.py` (output rows), `knowledge.py` (chunks, passages, labelled questions), `retrieval.py` (retrieval state, strategy, the model's query and strategy answers), `reply.py` (draft reply, citations), `memory.py` (recalled memories, the memory line), `tools.py` (tool calls, their results and blocks, refund requests), `published.py` (what our MCP server hands out) |
 | `config.py` | settings, and which model each call uses |
 | `database.py` | the PostgreSQL connection the knowledge base and the memory share |
 
-Outside the package: `services/order_status_server.py`, the stand-in MCP server.
+Outside the package: `services/order_status_server.py`, the stand-in order server
+(order status and refunds).
 
 ## Development
 

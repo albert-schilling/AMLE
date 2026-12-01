@@ -3,7 +3,7 @@
 
 from typing import Final
 
-# Final: type checkers see each name as its Literal, e.g. for route_by_priority.
+# Final: type checkers see each name as its Literal, e.g. for route_after_draft.
 GET_CUSTOMER: Final = "get_customer"
 RECALL_MEMORY: Final = "recall_memory"
 USE_TOOLS: Final = "use_tools"
@@ -15,6 +15,7 @@ TRIAGE: Final = "triage"
 DRAFT_REPLY: Final = "draft_reply"
 WRITE_PENDING_MEMORY: Final = "write_pending_memory"
 HUMAN_REVIEW: Final = "human_review"
+ISSUE_REFUNDS: Final = "issue_refunds"
 MARK_HANDLED: Final = "mark_handled"
 WRITE_MEMORY: Final = "write_memory"
 

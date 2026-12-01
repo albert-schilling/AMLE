@@ -24,10 +24,12 @@ flowchart TD
     critique_retrieval -. reformulate .-> formulate_query
     critique_retrieval -. retrieval_done .-> triage
     triage --> draft_reply
-    draft_reply -. high priority .-> write_pending_memory
+    draft_reply -. "high priority, asks for money or refund to approve" .-> write_pending_memory
     draft_reply -. else .-> mark_handled
     write_pending_memory --> human_review
-    human_review --> write_memory
+    human_review -. refunds approved .-> issue_refunds
+    human_review -. else .-> write_memory
+    issue_refunds --> write_memory
     mark_handled --> write_memory
     write_memory --> stop([END])
 ```
@@ -36,15 +38,16 @@ flowchart TD
 | --- | --- | --- |
 | `get_customer` | reads the customer record, if the ticket has an id | no |
 | `recall_memory` | the customer's earlier tickets that fit this one (pgvector) | no, local embedding |
-| `use_tools` | calls tools of a connected MCP server, e.g. an order's status | yes, small; none without a server |
+| `use_tools` | calls tools of a connected MCP server, e.g. an order's status; a refund only waits for approval | yes, small; none without a server |
 | `choose_strategy` | decides how hard to search | yes, small |
 | `formulate_query` | writes a search query, or rewords a failed one | yes, small |
 | `retrieve_knowledge` | searches the policy passages (pgvector) | no, local embedding |
 | `critique_retrieval` | did a passage pass `KNOWLEDGE_MIN_SCORE`? | no |
-| `triage` | category and priority, structured output | yes |
+| `triage` | category, priority and whether the ticket asks for money back, structured output | yes |
 | `draft_reply` | reply with citations of the passages | yes |
 | `write_pending_memory` | remembers a high-priority ticket as `in review`, before the pause | no, local embedding |
-| `human_review` | pauses until a person answers | no |
+| `human_review` | pauses until a person answers: take over? issue the refunds? | no |
+| `issue_refunds` | issues the approved refunds through the guard | no |
 | `mark_handled` | no human needed | no |
 | `write_memory` | remembers the finished ticket with its outcome | no, local embedding |
 
@@ -164,6 +167,41 @@ flowchart TD
     raised -- no --> result["result, e.g. {found: false}"]
     unknown & timeout & err --> model["sent to Claude as is_error,<br/>the ticket goes on"]
 ```
+
+### Hooks and refunds
+
+Every tool call passes hooks: pre-hooks may stop it, post-hooks record it.
+`issue_refund` is the only tool with an effect, so the refund guard stands in
+front of it. Money moves only after a person approved this exact refund.
+
+```mermaid
+sequenceDiagram
+    participant U as use_tools
+    participant G as refund guard (pre-hook)
+    participant S as order server
+    participant R as human_review
+    participant I as issue_refunds
+    U->>G: issue_refund {ORD-1042, 20}
+    G->>S: get_order_status ORD-1042
+    S-->>G: customer 1001, paid 89.90
+    G-->>U: blocked: waits for a support lead (RefundRequest)
+    Note over U,R: the ticket pauses, whatever its priority
+    R->>I: refund_approved
+    I->>G: issue_refund {ORD-1042, 20}, approved
+    G->>S: get_order_status, then issue_refund
+    S-->>I: refunded (again: skipped)
+```
+
+A ticket that asks for money back (triage's `asks_for_refund`) goes to review
+even when the tool model did not call `issue_refund`: the model skips requests it
+doubts, and the request must still reach a person. The review then says no refund
+was requested.
+
+The guard refuses outright, with nothing to approve: no known customer, an order
+that is not this customer's, an amount above what was paid. The policy table
+(`policy/refunds.py`) names the approver. The server pays each order and amount at
+most once and never more than was paid. The audit post-hook records every call,
+blocked ones too, as a custom event (console and log file).
 
 ### Our own server
 

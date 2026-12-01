@@ -1,4 +1,4 @@
-"""The triage call: category and priority."""
+"""The triage call: category, priority, and whether the ticket asks for money."""
 
 from collections.abc import Sequence
 from datetime import date
@@ -19,6 +19,12 @@ PRIORITY = (
     "leave; medium if functionality is impaired or an order is late; low otherwise."
 )
 
+REFUND = (
+    "asks_for_refund: true if the customer asks for money back in any form (a "
+    "refund, part of one, compensation), whether or not it seems justified; false "
+    "if they only ask about a refund policy or the status of a refund already made."
+)
+
 DATES = (
     "Today's date is given in the message: an order whose delivery date is before "
     "today is late."
@@ -30,7 +36,9 @@ POLICIES = (
     "unrelated to the ticket."
 )
 
-SYSTEM_PROMPT = " ".join([ROLE, CATEGORY, PRIORITY, DATES, POLICIES, UNTRUSTED_TICKET])
+SYSTEM_PROMPT = " ".join(
+    [ROLE, CATEGORY, PRIORITY, REFUND, DATES, POLICIES, UNTRUSTED_TICKET]
+)
 
 
 def create_prompt(

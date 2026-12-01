@@ -13,6 +13,7 @@ from ..nodes import (
     node_formulate_query,
     node_get_customer,
     node_human_review,
+    node_issue_refunds,
     node_mark_handled,
     node_recall_memory,
     node_retrieve_knowledge,
@@ -21,7 +22,8 @@ from ..nodes import (
     node_write_memory,
     node_write_pending_memory,
     route_after_critique,
-    route_by_priority,
+    route_after_draft,
+    route_after_review,
     route_by_strategy,
 )
 from ..nodes.names import (
@@ -32,6 +34,7 @@ from ..nodes.names import (
     FORMULATE_QUERY,
     GET_CUSTOMER,
     HUMAN_REVIEW,
+    ISSUE_REFUNDS,
     ITERATIVE,
     MARK_HANDLED,
     RECALL_MEMORY,
@@ -70,6 +73,7 @@ def build_workflow(
     builder.add_node(DRAFT_REPLY, node_draft_reply)
     builder.add_node(WRITE_PENDING_MEMORY, node_write_pending_memory)
     builder.add_node(HUMAN_REVIEW, node_human_review)
+    builder.add_node(ISSUE_REFUNDS, node_issue_refunds)
     builder.add_node(MARK_HANDLED, node_mark_handled)
     builder.add_node(WRITE_MEMORY, node_write_memory)
 
@@ -95,10 +99,12 @@ def build_workflow(
         {REFORMULATE: FORMULATE_QUERY, RETRIEVAL_DONE: TRIAGE},
     )
     builder.add_edge(TRIAGE, DRAFT_REPLY)
-    builder.add_conditional_edges(DRAFT_REPLY, route_by_priority)
+    builder.add_conditional_edges(DRAFT_REPLY, route_after_draft)
     builder.add_edge(WRITE_PENDING_MEMORY, HUMAN_REVIEW)
+    # Money moves only after a person approved: refunds are issued after review.
+    builder.add_conditional_edges(HUMAN_REVIEW, route_after_review)
+    builder.add_edge(ISSUE_REFUNDS, WRITE_MEMORY)
     # A ticket is done once it is handled or a human answered: then remember it.
-    builder.add_edge(HUMAN_REVIEW, WRITE_MEMORY)
     builder.add_edge(MARK_HANDLED, WRITE_MEMORY)
     builder.add_edge(WRITE_MEMORY, END)
 

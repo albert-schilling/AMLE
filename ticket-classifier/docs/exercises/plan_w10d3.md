@@ -42,31 +42,31 @@ use_tools: model ─tool_use─▶ HookedTools ─pre-hooks─▶ McpTools.call 
 
 ## Part 1: Hooks and a guarded refund
 
-1. [ ] `tools/hooks.py`: `PreHook`, `PostHook`, `Hooks`, `run_hooked`. Pre-hooks in
+1. [x] `tools/hooks.py`: `PreHook`, `PostHook`, `Hooks`, `run_hooked`. Pre-hooks in
    order; the first block wins and the tool is not called; post-hooks always run.
-2. [ ] `ToolCall.blocked` (optional reason) in `models/`; `HookedTools`. Needs
+2. [x] `ToolCall.blocked` (optional reason) in `models/`; `HookedTools`. Needs
    `make reset` (ask first): the state shape changes.
-3. [ ] `amount_paid` in `fixtures/orders.json`; `get_order_status` returns it.
-4. [ ] `policy/refunds.py`: `refund_approver(amount, past_refunds_90d) -> Approval`
+3. [x] `amount_paid` in `fixtures/orders.json`; `get_order_status` returns it.
+4. [x] `policy/refunds.py`: `refund_approver(amount, past_refunds_90d) -> Approval`
    (`approver`, `reason`).
-5. [ ] `refund_guard(get_customer, get_order, approval)`: ignores every tool but
+5. [x] `refund_guard(get_customer, get_order, approval)`: ignores every tool but
    `issue_refund`. Blocks outright: no or unknown customer, unknown order, amount
    above `amount_paid`. Blocks for review: not yet approved, with a `RefundRequest`.
    Allows: approved.
-6. [ ] `audit_hook(sink)`.
-7. [ ] Server: `issue_refund(order_id, amount)` with the ledger; unknown order →
+6. [x] `audit_hook(sink)`.
+7. [x] Server: `issue_refund(order_id, amount)` with the ledger; unknown order →
    `found: false`; above `amount_paid` → error; a repeat → `skipped`. Mock refund:
    nothing leaves the process.
 
 ## Part 2: Wire it in, and prove it
 
-8. [ ] `open_workflow_context` wraps the tools in `HookedTools` with the guard and the
+8. [x] `open_workflow_context` wraps the tools in `HookedTools` with the guard and the
    audit hook; `REFUNDS_ENABLED` decides whether `issue_refund` is offered.
-9. [ ] State `refund_request: RefundRequest | None`; the router sends a ticket with one
+9. [x] State `refund_request: RefundRequest | None`; the router sends a ticket with one
    to `human_review` whatever its priority; `EscalationRequest` shows it; node
    `issue_approved_refund` after an approving review. Graph diagram in
    `docs/workflow.md`.
-10. [ ] Tests, offline, no key (`tests/test_hooks.py`, `test_refund_policy.py`, the
+10. [x] Tests, offline, no key (`tests/test_hooks.py`, `test_refund_policy.py`, the
     server in memory):
     - `run_hooked`: no hooks; a pre-hook blocks and `execute` never runs; post-hooks
       run on both outcomes;
@@ -82,26 +82,60 @@ use_tools: model ─tool_use─▶ HookedTools ─pre-hooks─▶ McpTools.call 
     - end to end with a scripted model: a refund request pauses even a low-priority
       ticket, approve pays once, decline pays nothing; `issue_refund` not offered
       when disabled.
-11. [ ] Demo: `fixtures/tickets_refunds.json` with a small and a large refund for a
+11. [x] Demo: `fixtures/tickets_refunds.json` with a small and a large refund for a
     known order, and one above the amount paid, `REFUNDS_ENABLED=true`. **Costs
     money: ask first.**
-12. [ ] `make lint`, `make format`, `make test`. README (settings, the policy table,
+12. [x] `make lint`, `make format`, `make test`. README (settings, the policy table,
     privacy), `docs/workflow.md`, `TODO.md` (#14 done), summary `summary_w10d3.md`.
 13. [ ] Branch and pull request. **Ask first.**
 
+## Changes during implementation
+
+- **No `refund_request` state key:** a blocked call carries a `Block` with its
+  `RefundRequest`; `ToolUse.refund_requests` lists them, once each. The state keeps
+  the reviewer's answer (`refunds_approved`) and the issued refunds (`refunds`).
+- **A separate answer for refunds:** `HumanAnswer.refund_approved`
+  (`--approve-refund`, `make approve|decline REFUND=1`). `--approve` still means "a
+  human takes over"; the two are independent.
+- **Hooks per ticket:** `guarded_tools(tools, customer, record, approved)` wraps the
+  context's tools in each node, because the guard needs the ticket's customer and,
+  in `issue_refunds`, the approved refunds. The context keeps the plain tools.
+- **The order must belong to the customer:** `orders.json` got `customer_id` as well
+  as `amount_paid`. Otherwise a ticket could ask for a refund of someone else's
+  order. Not found and not this customer's get the same words.
+- **The server keeps its name** (`order_status_server.py`), so `.env` keeps working.
+  It refuses refunds above what is left of the amount paid, not only above the
+  amount paid.
+- **The refund rules sit in the tool description** on the server, not in the tool
+  prompt: the prompt stays the same whether refunds are offered or not.
+- **Audit sink:** the node's stream writer (console and log file), not
+  `events.jsonl`; the node updates there already hold every call. The per-call log
+  line in `llm/tool_use.py` is gone: the audit replaces it.
+- **Router renamed:** `route_by_priority` → `route_after_draft`, as it also checks
+  refunds; `route_after_review` sends approved refunds to `issue_refunds`.
+- **Span attributes:** `tools.blocked` and `refunds.requested`.
+- **Tool prompt:** the D1 role said "only look things up", so the model never asked
+  for a refund. It now says a call with an effect files a request that a person
+  approves or declines, so call it even if in doubt. 2 of 3 demo refunds asked for.
+- **New TODOs:** #43 refund outcomes are not in `results.json`; #44 the approver's
+  role is not checked.
+- **Every ticket that asks for money back goes to review:** triage answers
+  `asks_for_refund`, the router checks it. The demo showed the tool model skips
+  refund requests it doubts; a prompt cannot make that reliable. #14 is done.
+
 ## Expected outcome
 
-- [ ] `run_hooked`: pre-hooks can veto, the tool runs if none did, post-hooks always.
-- [ ] `refund_guard` blocks every refund until a human approves it, blocks invalid
+- [x] `run_hooked`: pre-hooks can veto, the tool runs if none did, post-hooks always.
+- [x] `refund_guard` blocks every refund until a human approves it, blocks invalid
       ones outright, and ignores every other tool.
-- [ ] `issue_refund` pays at most once per order and amount, never more than was
+- [x] `issue_refund` pays at most once per order and amount, never more than was
       paid; the guard and the ledger answer different questions.
-- [ ] `audit_hook` records every call, blocked ones included, and changes nothing.
-- [ ] Every tool call of `use_tools` runs through the hooks; `issue_refund` is offered
+- [x] `audit_hook` records every call, blocked ones included, and changes nothing.
+- [x] Every tool call of `use_tools` runs through the hooks; `issue_refund` is offered
       only when enabled.
-- [ ] Offline tests for the mechanism, the policy, the guard, idempotency, and the
+- [x] Offline tests for the mechanism, the policy, the guard, idempotency, and the
       graph with a refund.
-- [ ] Earlier tests still pass.
+- [x] Earlier tests still pass.
 - [ ] Work on a branch with an open pull request.
 
 ## Detours: exercise parts that should not stay

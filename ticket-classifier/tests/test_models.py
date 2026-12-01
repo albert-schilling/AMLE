@@ -22,7 +22,9 @@ FIELDS = {
 
 def test_classification_rejects_extra_fields():
     with pytest.raises(ValidationError):
-        TicketClassification(category="billing", priority="low", reason="x")
+        TicketClassification(
+            category="billing", priority="low", asks_for_refund=False, reason="x"
+        )
 
 
 def test_result_union_picks_the_type_from_escalated():
@@ -114,3 +116,8 @@ def test_each_step_keeps_the_strategy():
     )
 
     assert retrieval.strategy == "retrieve"
+
+
+def test_classification_needs_the_refund_answer():
+    with pytest.raises(ValidationError):
+        TicketClassification(category="billing", priority="low")
