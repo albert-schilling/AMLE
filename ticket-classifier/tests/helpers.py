@@ -11,6 +11,14 @@ from mcp import ClientSession
 from mcp.server.fastmcp import FastMCP
 from mcp.shared.memory import create_connected_server_and_client_session
 from pydantic import JsonValue
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    TextPart,
+    UserPromptPart,
+)
+from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from ticket_classifier.config import get_settings
 from ticket_classifier.knowledge import KnowledgeIndexMissingError
@@ -321,3 +329,48 @@ def in_memory_connect(server: FastMCP, timeout: timedelta) -> Connect:
         )
 
     return connect
+
+
+TriageOutcome = TicketClassification | str | None | Exception
+
+
+class TriageFake:
+    """The triage model, faked: the first line of the ticket picks the outcome in
+    ``outcomes``, default ``LOW``. An outcome is a classification, a raw text the
+    model sends (invalid: retried, then ``TriageError``), None (no valid output) or
+    an exception to raise. Counts the model calls, keeps the last prompt."""
+
+    def __init__(self) -> None:
+        self.outcomes: dict[str, TriageOutcome] = {}
+        self.call_count = 0
+        self.last_prompt = ""
+
+    def model(self) -> FunctionModel:
+        return FunctionModel(self.respond)
+
+    def respond(self, messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        self.call_count += 1
+        self.last_prompt = user_prompt(messages)
+        text = self.last_prompt.split("<ticket>\n")[1].split("\n")[0]
+
+        outcome = self.outcomes.get(text, LOW)
+        if isinstance(outcome, Exception):
+            raise outcome
+        if outcome is None:
+            outcome = "no classification"
+        if isinstance(outcome, TicketClassification):
+            outcome = outcome.model_dump_json()
+
+        return ModelResponse(parts=[TextPart(outcome)])
+
+
+def user_prompt(messages: list[ModelMessage]) -> str:
+    """The first user prompt of a run: the triage prompt."""
+    for message in messages:
+        if not isinstance(message, ModelRequest):
+            continue
+        for part in message.parts:
+            if isinstance(part, UserPromptPart) and isinstance(part.content, str):
+                return part.content
+
+    raise AssertionError("no user prompt")

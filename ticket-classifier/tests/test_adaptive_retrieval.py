@@ -74,7 +74,7 @@ def test_router_edges_lead_to_triage_or_into_the_loop():
 
 
 @pytest.fixture
-def run_with(model, knowledge, make_ticket):
+def run_with(triage, knowledge, make_ticket):
     """Run one ticket with a strategy and scripted queries; returns the nodes that
     ran and the saved state."""
 

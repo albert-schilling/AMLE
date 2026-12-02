@@ -18,7 +18,11 @@ Please implement [ASSIGNMENT], but without any detours. Only do what makes sense
 
 ## Architecture and Code Structure Review
 
-Please do a review of the last changes regarding architecture, readability, code structure, folder organization, file and variable names. What do you suggest to fix?
+Please do a review of the last changes regarding architecture, readability, code structure, folder organization, file and variable names. Human readability is very important. What do you suggest to fix?
+
+## Immediate Review and Fixes
+
+Please do a review of the last changes regarding architecture, readability, code structure, folder organization, file and variable names. Human readability is very important. Implement you suggested fixes immediately.
 
 ## Organize TODOS
 

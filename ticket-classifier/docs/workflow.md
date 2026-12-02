@@ -43,7 +43,7 @@ flowchart TD
 | `formulate_query` | writes a search query, or rewords a failed one | yes, small |
 | `retrieve_knowledge` | searches the policy passages (pgvector) | no, local embedding |
 | `critique_retrieval` | did a passage pass `KNOWLEDGE_MIN_SCORE`? | no |
-| `triage` | category, priority and whether the ticket asks for money back, structured output | yes |
+| `triage` | category, priority and whether the ticket asks for money back, structured output (Pydantic AI); rules fixed in code | yes; a second only after invalid output |
 | `draft_reply` | reply with citations of the passages | yes |
 | `write_pending_memory` | remembers a high-priority ticket as `in review`, before the pause | no, local embedding |
 | `human_review` | pauses until a person answers: take over? issue the refunds? | no |

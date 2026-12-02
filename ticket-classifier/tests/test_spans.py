@@ -1,9 +1,8 @@
 import pytest
 from helpers import HIGH, REFUND_PASSAGE, done, reply_message, tool_turn
-from pydantic import ValidationError
 
 from ticket_classifier.cli import main
-from ticket_classifier.models import KnowledgePassage, TicketClassification
+from ticket_classifier.models import KnowledgePassage
 from ticket_classifier.observability import ticket_span
 
 PRIVATE_PASSAGE = KnowledgePassage(
@@ -16,7 +15,7 @@ def by_name(spans, name):
 
 
 def test_run_has_one_root_span_with_one_child_per_ticket(
-    model, write_tickets, finished_spans
+    triage, write_tickets, finished_spans
 ):
     tickets = write_tickets(
         [{"id": "T-1", "text": "first"}, {"id": "T-2", "text": "second"}]
@@ -33,8 +32,8 @@ def test_run_has_one_root_span_with_one_child_per_ticket(
     assert {c.context.trace_id for c in children} == {root.context.trace_id}
 
 
-def test_failed_ticket_marks_its_span_as_error(model, write_tickets, finished_spans):
-    model.outcomes["broken"] = None  # no classification: the ticket fails
+def test_failed_ticket_marks_its_span_as_error(triage, write_tickets, finished_spans):
+    triage.outcomes["broken"] = None  # no classification: the ticket fails
     tickets = write_tickets(
         [{"id": "T-1", "text": "broken"}, {"id": "T-2", "text": "fine"}]
     )
@@ -47,8 +46,8 @@ def test_failed_ticket_marks_its_span_as_error(model, write_tickets, finished_sp
     assert fine.status.status_code.name == "UNSET"
 
 
-def test_resume_has_root_span_with_ticket_span(model, write_tickets, finished_spans):
-    model.outcomes["urgent"] = HIGH  # high priority: pauses for a human
+def test_resume_has_root_span_with_ticket_span(triage, write_tickets, finished_spans):
+    triage.outcomes["urgent"] = HIGH  # high priority: pauses for a human
     main(["run", str(write_tickets([{"id": "T-1", "text": "urgent"}]))])
 
     assert main(["resume", "T-1", "--approve", "--note", "ok"]) == 0
@@ -60,9 +59,9 @@ def test_resume_has_root_span_with_ticket_span(model, write_tickets, finished_sp
 
 
 def test_ticket_span_has_ids_mode_and_classification(
-    model, write_tickets, finished_spans
+    triage, write_tickets, finished_spans
 ):
-    model.outcomes["urgent"] = HIGH
+    triage.outcomes["urgent"] = HIGH
     main(["run", str(write_tickets([{"id": "T-1", "text": "urgent"}]))])
 
     (span,) = by_name(finished_spans(), "ticket.run")
@@ -74,7 +73,7 @@ def test_ticket_span_has_ids_mode_and_classification(
 
 
 def test_ticket_span_has_policy_citations_and_top_score(
-    model, knowledge, write_tickets, finished_spans
+    triage, knowledge, write_tickets, finished_spans
 ):
     second = REFUND_PASSAGE.model_copy(update={"ordinal": 2, "score": 0.7})
     knowledge.passages = [REFUND_PASSAGE, second]
@@ -87,7 +86,7 @@ def test_ticket_span_has_policy_citations_and_top_score(
 
 
 def test_ticket_span_counts_passages_below_the_minimum_score(
-    model, knowledge, write_tickets, finished_spans
+    triage, knowledge, write_tickets, finished_spans
 ):
     weak = REFUND_PASSAGE.model_copy(update={"ordinal": 2, "score": 0.1})
     knowledge.passages = [REFUND_PASSAGE, weak]
@@ -99,7 +98,7 @@ def test_ticket_span_counts_passages_below_the_minimum_score(
 
 
 def test_ticket_span_has_reply_citations(
-    model, reply_api, write_tickets, finished_spans
+    triage, reply_api, write_tickets, finished_spans
 ):
     reply_api.return_value = reply_message(
         {"text": "Refunds take 5 days.", "cited": [(0, "5 days")]}
@@ -113,7 +112,7 @@ def test_ticket_span_has_reply_citations(
 
 
 def test_ticket_span_marks_a_reply_without_sources(
-    model, write_tickets, finished_spans
+    triage, write_tickets, finished_spans
 ):
     main(["run", str(write_tickets([{"id": "T-1", "text": "x"}]))])
 
@@ -123,7 +122,7 @@ def test_ticket_span_marks_a_reply_without_sources(
 
 
 def test_ticket_span_has_strategy_search_attempts_and_verdict(
-    model, knowledge, write_tickets, finished_spans, monkeypatch
+    triage, knowledge, write_tickets, finished_spans, monkeypatch
 ):
     monkeypatch.setenv("KNOWLEDGE_MAX_ATTEMPTS", "2")
     knowledge.passages = []
@@ -136,7 +135,7 @@ def test_ticket_span_has_strategy_search_attempts_and_verdict(
 
 
 def test_ticket_span_has_recalled_tickets_and_memory_written(
-    model, memory, write_tickets, finished_spans
+    triage, memory, write_tickets, finished_spans
 ):
     memory.write("1001", "T-0", "earlier ticket")
     tickets = [{"id": "T-1", "customer_id": "1001", "text": "x"}]
@@ -149,7 +148,7 @@ def test_ticket_span_has_recalled_tickets_and_memory_written(
 
 
 def test_ticket_span_has_the_tool_calls(
-    model, tools, tool_api, write_tickets, finished_spans
+    triage, tools, tool_api, write_tickets, finished_spans
 ):
     tools.answers["get_order_status"] = {"found": True}
     tools.answers["track_parcel"] = "Timed out"
@@ -166,7 +165,7 @@ def test_ticket_span_has_the_tool_calls(
 
 
 def test_ticket_span_without_passages_has_no_top_score(
-    model, knowledge, write_tickets, finished_spans
+    triage, knowledge, write_tickets, finished_spans
 ):
     knowledge.passages = []
     main(["run", str(write_tickets([{"id": "T-1", "text": "x"}]))])
@@ -177,20 +176,20 @@ def test_ticket_span_without_passages_has_no_top_score(
 
 
 def test_second_run_of_a_paused_ticket_keeps_classification(
-    model, write_tickets, finished_spans
+    triage, write_tickets, finished_spans
 ):
-    model.outcomes["urgent"] = HIGH
+    triage.outcomes["urgent"] = HIGH
     tickets = write_tickets([{"id": "T-1", "text": "urgent"}])
     main(["run", str(tickets)])
     main(["run", str(tickets)])
 
     _, second = by_name(finished_spans(), "ticket.run")
     assert second.attributes["priority"] == "high"
-    assert model.call_count == 1
+    assert triage.call_count == 1
 
 
-def test_resume_span_has_ids_and_classification(model, write_tickets, finished_spans):
-    model.outcomes["urgent"] = HIGH
+def test_resume_span_has_ids_and_classification(triage, write_tickets, finished_spans):
+    triage.outcomes["urgent"] = HIGH
     main(["run", str(write_tickets([{"id": "T-1", "text": "urgent"}]))])
     main(["resume", "T-1", "--approve", "--note", "ok"])
 
@@ -200,8 +199,10 @@ def test_resume_span_has_ids_and_classification(model, write_tickets, finished_s
     assert span.attributes["priority"] == "high"
 
 
-def test_failed_ticket_span_has_no_classification(model, write_tickets, finished_spans):
-    model.outcomes["broken"] = None
+def test_failed_ticket_span_has_no_classification(
+    triage, write_tickets, finished_spans
+):
+    triage.outcomes["broken"] = None
     main(["run", str(write_tickets([{"id": "T-1", "text": "broken"}]))])
 
     (span,) = by_name(finished_spans(), "ticket.run")
@@ -209,8 +210,8 @@ def test_failed_ticket_span_has_no_classification(model, write_tickets, finished
     assert "priority" not in span.attributes
 
 
-def test_pause_marks_span_without_error(model, write_tickets, finished_spans):
-    model.outcomes["urgent"] = HIGH
+def test_pause_marks_span_without_error(triage, write_tickets, finished_spans):
+    triage.outcomes["urgent"] = HIGH
     main(["run", str(write_tickets([{"id": "T-1", "text": "urgent"}]))])
 
     (span,) = by_name(finished_spans(), "ticket.run")
@@ -222,9 +223,9 @@ def test_pause_marks_span_without_error(model, write_tickets, finished_spans):
 
 
 def test_second_run_of_paused_ticket_is_waiting_without_new_event(
-    model, write_tickets, finished_spans
+    triage, write_tickets, finished_spans
 ):
-    model.outcomes["urgent"] = HIGH
+    triage.outcomes["urgent"] = HIGH
     tickets = write_tickets([{"id": "T-1", "text": "urgent"}])
     main(["run", str(tickets)])
     main(["run", str(tickets)])
@@ -234,8 +235,8 @@ def test_second_run_of_paused_ticket_is_waiting_without_new_event(
     assert not second.events
 
 
-def test_finished_ticket_is_not_marked_paused(model, write_tickets, finished_spans):
-    model.outcomes["urgent"] = HIGH
+def test_finished_ticket_is_not_marked_paused(triage, write_tickets, finished_spans):
+    triage.outcomes["urgent"] = HIGH
     main(
         [
             "run",
@@ -255,8 +256,8 @@ def test_finished_ticket_is_not_marked_paused(model, write_tickets, finished_spa
     assert resumed.attributes["ticket.status"] == "finished"
 
 
-def test_failed_ticket_has_failed_status(model, write_tickets, finished_spans):
-    model.outcomes["broken"] = None
+def test_failed_ticket_has_failed_status(triage, write_tickets, finished_spans):
+    triage.outcomes["broken"] = None
     main(["run", str(write_tickets([{"id": "T-1", "text": "broken"}]))])
 
     (span,) = by_name(finished_spans(), "ticket.run")
@@ -264,7 +265,9 @@ def test_failed_ticket_has_failed_status(model, write_tickets, finished_spans):
     assert "ticket.reused" not in span.attributes
 
 
-def test_only_a_run_without_work_is_marked_reused(model, write_tickets, finished_spans):
+def test_only_a_run_without_work_is_marked_reused(
+    triage, write_tickets, finished_spans
+):
     tickets = write_tickets([{"id": "T-1", "text": "calm"}])
     main(["run", str(tickets)])
     main(["run", str(tickets)])
@@ -276,7 +279,7 @@ def test_only_a_run_without_work_is_marked_reused(model, write_tickets, finished
 
 
 def test_spans_hold_no_ticket_customer_policy_query_or_reply_text(
-    model,
+    triage,
     knowledge,
     memory,
     tools,
@@ -296,8 +299,8 @@ def test_spans_hold_no_ticket_customer_policy_query_or_reply_text(
     reply_api.return_value = reply_message(
         {"text": "private reply text", "cited": [(0, "private policy text")]}
     )
-    model.outcomes["private urgent text"] = HIGH
-    model.outcomes["private broken text"] = None
+    triage.outcomes["private urgent text"] = HIGH
+    triage.outcomes["private broken text"] = None
     tickets = write_tickets(
         [
             {"id": "T-1", "customer_id": "1001", "text": "private urgent text"},
@@ -325,7 +328,7 @@ def test_spans_hold_no_ticket_customer_policy_query_or_reply_text(
         assert private not in exported.lower()
 
 
-def test_resume_without_paused_run_opens_no_ticket_span(model, finished_spans):
+def test_resume_without_paused_run_opens_no_ticket_span(triage, finished_spans):
     assert main(["resume", "T-404", "--approve", "--note", "x"]) == 2
 
     spans = finished_spans()
@@ -343,11 +346,9 @@ def test_error_leaving_a_ticket_span_marks_it_failed(finished_spans):
 
 
 def test_invalid_model_output_fails_one_ticket_without_its_text(
-    model, write_tickets, finished_spans
+    triage, write_tickets, finished_spans
 ):
-    with pytest.raises(ValidationError) as caught:
-        TicketClassification.model_validate_json("private model text")
-    model.outcomes["bad output"] = caught.value
+    triage.outcomes["bad output"] = "private model text"  # not valid JSON
     tickets = write_tickets(
         [{"id": "T-1", "text": "bad output"}, {"id": "T-2", "text": "fine"}]
     )
@@ -361,9 +362,9 @@ def test_invalid_model_output_fails_one_ticket_without_its_text(
 
 
 def test_failure_span_has_error_type_but_not_its_text(
-    model, write_tickets, finished_spans
+    triage, write_tickets, finished_spans
 ):
-    model.outcomes["broken"] = None
+    triage.outcomes["broken"] = None
     main(["run", str(write_tickets([{"id": "T-1", "text": "broken"}]))])
 
     (span,) = by_name(finished_spans(), "ticket.run")

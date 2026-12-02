@@ -192,7 +192,7 @@ def test_unmarked_line_is_not_exported_but_still_logged(exported_logs, caplog):
 
 
 def test_run_and_resume_export_no_ticket_customer_policy_query_or_reply_text(
-    model,
+    triage,
     knowledge,
     memory,
     tools,
@@ -210,7 +210,7 @@ def test_run_and_resume_export_no_ticket_customer_policy_query_or_reply_text(
     reply_api.return_value = reply_message(
         {"text": "private reply text", "cited": [(0, "private policy")]}
     )
-    model.outcomes["private ticket text"] = HIGH
+    triage.outcomes["private ticket text"] = HIGH
     memory.write("1001", "T-0", "private memory text")
     tools.answers["get_order_status"] = {"status": "private order status"}
     tool_api.side_effect = [
@@ -259,7 +259,7 @@ def test_client_sends_no_trace_headers_to_anthropic():
 
 
 def test_unknown_customer_id_is_not_exported(
-    model, write_tickets, exported_logs, customers_file
+    triage, write_tickets, exported_logs, customers_file
 ):
     tickets = write_tickets([{"id": "T-1", "customer_id": "C-77-private", "text": "x"}])
 
@@ -272,7 +272,7 @@ def test_unknown_customer_id_is_not_exported(
 
 
 def test_malformed_customer_is_not_exported(
-    model, write_tickets, exported_logs, customers_file
+    triage, write_tickets, exported_logs, customers_file
 ):
     customers_file.write_text(
         json.dumps({"1001": {"id": "1001", "email": "private@example.com"}})
@@ -308,7 +308,7 @@ def test_logs_use_the_same_resource_as_traces(instrument, monkeypatch, mocker):
     assert attach.call_args.args[1] is provider.resource
 
 
-def test_disabled_telemetry_attaches_no_log_handler(model, write_tickets):
+def test_disabled_telemetry_attaches_no_log_handler(triage, write_tickets):
     main(["run", str(write_tickets([{"id": "T-1", "text": "calm"}]))])
 
     handlers = logging.getLogger(APP_LOGGER).handlers
@@ -316,9 +316,9 @@ def test_disabled_telemetry_attaches_no_log_handler(model, write_tickets):
 
 
 def test_run_and_resume_logs_share_ticket_id_across_two_traces(
-    model, write_tickets, exported_logs, finished_spans
+    triage, write_tickets, exported_logs, finished_spans
 ):
-    model.outcomes["urgent"] = HIGH
+    triage.outcomes["urgent"] = HIGH
     main(["run", str(write_tickets([{"id": "T-1", "text": "urgent"}]))])
     main(["resume", "T-1", "--approve", "--note", "ok"])
 
@@ -396,9 +396,9 @@ def console():
 
 
 def test_exported_lines_hold_no_file_paths(
-    model, write_tickets, exported_logs, tmp_path
+    triage, write_tickets, exported_logs, tmp_path
 ):
-    model.outcomes["urgent"] = HIGH
+    triage.outcomes["urgent"] = HIGH
     tickets = write_tickets([{"id": "T-1", "text": "urgent"}])
     main(["run", str(tickets)])
     main(["resume", "T-1", "--approve", "--note", "ok"])
@@ -412,13 +412,13 @@ def test_exported_lines_hold_no_file_paths(
 
 
 def test_failure_exports_its_type_and_keeps_detail_on_console(
-    model, write_tickets, exported_logs, console
+    triage, write_tickets, exported_logs, console
 ):
-    model.outcomes["broken"] = None
+    triage.outcomes["broken"] = None
 
     main(["run", str(write_tickets([{"id": "T-1", "text": "broken"}]))])
 
     bodies = " ".join(str(record.body) for record in exported_logs())
     assert "Ticket T-1 failed: TriageError" in bodies
-    assert "stop_reason" not in bodies
-    assert "stop_reason" in console.getvalue()
+    assert "No valid classification" not in bodies
+    assert "No valid classification for ticket T-1" in console.getvalue()

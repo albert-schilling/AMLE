@@ -2,13 +2,14 @@ import json
 import os
 
 import psycopg
+import pydantic_ai.models
 import pytest
 from helpers import (
-    LOW,
     FakeKnowledge,
     FakeMemory,
     FakeTools,
     KeywordEmbedder,
+    TriageFake,
     always,
     echo_query,
     reply_message,
@@ -22,6 +23,9 @@ from ticket_classifier.config import get_settings
 from ticket_classifier.models import Ticket
 from ticket_classifier.nodes.context import WorkflowContext
 from ticket_classifier.storage import customers
+
+# No test reaches a real model: a request raises instead.
+pydantic_ai.models.ALLOW_MODEL_REQUESTS = False
 
 CUSTOMERS = {
     "1001": {
@@ -173,7 +177,7 @@ def reply_api(mocker):
 
 
 @pytest.fixture
-def model(
+def triage(
     mocker,
     customers_file,
     knowledge,
@@ -183,28 +187,18 @@ def model(
     strategy_chooser,
     reply_api,
 ):
-    """Mock the triage call; returns the mocked ``parse`` to count calls.
+    """Fake the triage model; returns the ``TriageFake`` to set outcomes and count
+    calls.
 
     Every graph run needs the knowledge base, the memory store, the tools, the query
     writer, the strategy chooser and the reply call too, so this brings their fakes.
 
-    The ticket text picks the outcome via ``model.outcomes[text]``, default ``LOW``.
-    An outcome is a classification, None (no parsed output) or an exception.
+    The ticket text picks the outcome via ``triage.outcomes[text]``, default ``LOW``;
+    see ``TriageFake``.
     """
-    outcomes = {}
-    client = mocker.patch("ticket_classifier.llm.triage.get_client").return_value
-
-    def parse(**kwargs):
-        text = kwargs["messages"][0]["content"].split("<ticket>\n")[1].split("\n")[0]
-        outcome = outcomes.get(text, LOW)
-        if isinstance(outcome, Exception):
-            raise outcome
-        stop_reason = "max_tokens" if outcome is None else "end_turn"
-        return mocker.Mock(parsed_output=outcome, stop_reason=stop_reason)
-
-    client.messages.parse.side_effect = parse
-    client.messages.parse.outcomes = outcomes
-    return client.messages.parse
+    fake = TriageFake()
+    mocker.patch("ticket_classifier.llm.triage.triage_model", fake.model)
+    return fake
 
 
 # The global tracer provider can be set only once per process, so all tests share

@@ -263,7 +263,7 @@ def refund_tools(tools):
 
 
 @pytest.fixture
-def run(model, knowledge, refund_tools, refunds_enabled, tool_api):
+def run(triage, knowledge, refund_tools, refunds_enabled, tool_api):
     """Run a ticket whose model asks for one refund of ORD-1."""
     tool_api.side_effect = [tool_turn(("issue_refund", refund())), done()]
     workflow = build_workflow(InMemorySaver())
@@ -320,7 +320,7 @@ def test_a_declined_refund_is_not_paid(run, refund_tools, make_ticket):
 
 
 def test_without_refunds_enabled_the_model_is_not_offered_the_tool(
-    model, knowledge, refund_tools, tool_api, make_ticket
+    triage, knowledge, refund_tools, tool_api, make_ticket
 ):
     tool_api.side_effect = [done()]
 

@@ -115,7 +115,7 @@ def test_route_after_critique_follows_the_setting(monkeypatch):
 
 
 @pytest.fixture
-def run_with(model, knowledge, make_ticket):
+def run_with(triage, knowledge, make_ticket):
     """Run one ticket with scripted queries; returns its saved state."""
 
     def run(write_query):
@@ -127,7 +127,7 @@ def run_with(model, knowledge, make_ticket):
     return run
 
 
-def test_weak_then_strong_search_rewords_once(run_with, knowledge, model):
+def test_weak_then_strong_search_rewords_once(run_with, knowledge, triage):
     knowledge.passages = [WEAK_PASSAGE]
     knowledge.by_query = {"refund": [REFUND_PASSAGE]}
 
@@ -135,7 +135,7 @@ def test_weak_then_strong_search_rewords_once(run_with, knowledge, model):
 
     assert saved["retrieval"].queries == ("so angry", "refund")
     assert saved["retrieval"].ok is True
-    triage_prompt = model.call_args.kwargs["messages"][0]["content"]
+    triage_prompt = triage.last_prompt
     assert REFUND_PASSAGE.text in triage_prompt  # from the second search
 
 
@@ -166,7 +166,7 @@ def test_the_only_cycle_is_critique_back_to_formulate_query():
 
 
 def test_failed_query_call_continues_in_the_loop_on_the_next_run(
-    knowledge, model, make_ticket
+    knowledge, triage, make_ticket
 ):
     knowledge.passages = [WEAK_PASSAGE]
     knowledge.by_query = {"refund": [REFUND_PASSAGE]}

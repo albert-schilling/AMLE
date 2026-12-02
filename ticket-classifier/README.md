@@ -32,8 +32,13 @@ ticket's run:
   query, shown the failed queries and what they found, and the search runs again, up
   to `KNOWLEDGE_MAX_ATTEMPTS` searches (default 3). Then `triage` gets the passages
   of the last search, or none. No usable query falls back to the ticket text.
-- `triage` makes one structured-output call to Claude. No classification (refusal,
-  `max_tokens`) fails the ticket; the next run retries it.
+- `triage` makes one structured-output call to Claude through a Pydantic AI agent
+  (`output_type=TicketClassification`, native structured output). Invalid output
+  is retried once. Two rules the type cannot express are then fixed in code, with
+  no second call: a ticket that asks for money back is `billing`; a late order (a
+  tool result still on its way after its estimated delivery) is at least `medium`.
+  No valid classification (refusal, `max_tokens`, invalid twice) fails the ticket;
+  the next run retries it.
 - `draft_reply` makes a second call and drafts a reply to the customer from the
   passages, with the API's citations: `[1]` after each cited part and the sources at
   the end. Without passages the reply cites nothing and states no policy. The draft
@@ -340,10 +345,10 @@ Packages under `src/ticket_classifier/`, grouped by role:
 | `cli/` | `main.py` (entry point, exit codes), `args.py` (one typed object per subcommand), `tickets.py` (`run`, `resume`), `kb.py` (`kb-index`, `kb-eval`), `serve.py` (`mcp-serve`) |
 | `workflow/` | `graph.py` (build the graph, write the mermaid diagram), `runner.py` (one thread per ticket, streamed; resume paused or crashed runs), `checkpoint.py` (SQLite checkpointer, run status) |
 | `nodes/` | one file per node, the routers, the node names and edge labels, `context.py` (runtime context: knowledge base, memory store, tools, query writer, strategy chooser; not saved) |
-| `llm/` | every model call. `client.py` (Anthropic client), `prompts/` (system prompts and user messages, one file per call, `common.py` for shared parts), `tool_use.py` (the tool calls for a ticket, bounded), `triage.py` (category and priority, structured output), `strategies.py` (how hard to search, fallback `iterative`), `queries.py` (search query or reword, fallback ticket text), `replies.py` (the reply call; `Reply` with citations from the answer) |
+| `llm/` | every model call. `client.py` (Anthropic client), `prompts/` (system prompts and user messages, one file per call, `common.py` for shared parts), `tool_use.py` (the tool calls for a ticket, bounded), `triage.py` (category, priority, money back; a Pydantic AI agent with no model until it runs), `strategies.py` (how hard to search, fallback `iterative`), `queries.py` (search query or reword, fallback ticket text), `replies.py` (the reply call; `Reply` with citations from the answer) |
 | `knowledge/` | `documents.py`, `chunking.py`, `embedder.py` (fastembed), `store.py` (PostgreSQL), `evaluation.py` (kb-eval) |
 | `tools/` | `session.py` (one MCP session per command, in a blocking portal), `mcp_tools.py` (the server's tools in Anthropic shape, calls and their errors as data), `hooks.py` (pre- and post-hooks around tool calls), `refunds.py` (the refund guard), `server.py` (our own MCP server) |
-| `policy/` | business rules in plain code: `refunds.py` (who approves a refund) |
+| `policy/` | business rules in plain code: `refunds.py` (who approves a refund), `triage.py` (rules on triage's answer) |
 | `memory/` | `store.py`: customer memories in PostgreSQL, one line per ticket, recalled per customer |
 | `observability/` | `logging_config.py` (console, `LOG_FILE`), `event_log.py` (`EVENT_LOG_FILE`, local only), `otel.py` (OTel settings, TraceVerde), `logs.py` (safe log lines to Loki), `spans.py` (ticket span and its attributes) |
 | `storage/` | `tickets.py` (read tickets, write or merge results), `customers.py` (customer records; swap for a DB later) |
@@ -357,7 +362,7 @@ Outside the package: `services/order_status_server.py`, the stand-in order serve
 ## Development
 
 ```sh
-make unit-test       # pytest, no API calls, no database
+make unit-test       # pytest, no API calls (Pydantic AI requests blocked), no database
 make test            # all tests: unit, PostgreSQL, embedding model (needs make db-up)
 make test-db         # tests against PostgreSQL (database knowledge_test)
 make test-embedding  # the one test with the real embedding model

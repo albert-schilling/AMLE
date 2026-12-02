@@ -166,7 +166,7 @@ def test_memory_brackets_the_graph():
 
 
 @pytest.fixture
-def run(model, knowledge, memory):
+def run(triage, knowledge, memory):
     """Run tickets on one graph and one memory store, as two runs of the CLI would."""
     workflow = build_workflow(InMemorySaver())
     context = make_context(knowledge, memory=memory)
@@ -198,9 +198,9 @@ def test_next_ticket_of_the_customer_recalls_the_first(run, reply_api, make_tick
 
 
 def test_follow_up_during_the_review_recalls_the_paused_ticket(
-    run, model, reply_api, make_ticket
+    run, triage, reply_api, make_ticket
 ):
-    model.outcomes["urgent"] = HIGH
+    triage.outcomes["urgent"] = HIGH
     assert run(make_ticket(id="T-1", customer_id="1001", text="urgent")) is None
 
     run(make_ticket(id="T-2", customer_id="1001", text="Any news?"))
@@ -226,9 +226,9 @@ def test_rerun_of_a_finished_ticket_writes_no_second_memory(run, memory, make_ti
 
 
 def test_paused_ticket_is_remembered_before_the_pause_and_after_the_answer(
-    run, model, memory, make_ticket
+    run, triage, memory, make_ticket
 ):
-    model.outcomes["urgent"] = HIGH
+    triage.outcomes["urgent"] = HIGH
     assert run(make_ticket(id="T-1", customer_id="1001", text="urgent")) is None
     assert memory.texts == {("1001", "T-1"): "(ticket T-1, billing, in review) urgent"}
 

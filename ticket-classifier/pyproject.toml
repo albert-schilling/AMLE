@@ -1,6 +1,6 @@
 [project]
 name = "ticket-classifier"
-version = "0.2.0"
+version = "0.3.0"
 description = "Classifies tickets with the help of AI."
 readme = "README.md"
 authors = [
@@ -21,6 +21,7 @@ dependencies = [
     "pgvector>=0.5,<0.6",
     "psycopg[binary]>=3.3,<4",
     "pydantic>=2.14.3,<3",
+    "pydantic-ai-slim[anthropic]>=2.27,<3",
     "pydantic-settings>=2.16.2,<3",
 ]
 

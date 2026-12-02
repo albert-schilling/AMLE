@@ -63,7 +63,7 @@ def test_without_context_names_the_problem(make_ticket):
         )
 
 
-def test_passages_are_saved_with_the_run(model, workflow_context, make_ticket):
+def test_passages_are_saved_with_the_run(triage, workflow_context, make_ticket):
     workflow = build_workflow(InMemorySaver())
 
     run_ticket(workflow, workflow_context, make_ticket(id="T-1"))

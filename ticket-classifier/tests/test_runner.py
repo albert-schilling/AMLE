@@ -23,7 +23,7 @@ def workflow():
 
 
 def test_low_priority_ticket_is_handled_automatically(
-    workflow_context, model, workflow, make_ticket
+    workflow_context, triage, workflow, make_ticket
 ):
     result = run_ticket(
         workflow, workflow_context, make_ticket(id="T-1", customer_id="1001")
@@ -39,7 +39,7 @@ def test_low_priority_ticket_is_handled_automatically(
 
 
 def test_result_has_the_reply_with_its_sources(
-    workflow_context, model, reply_api, workflow, make_ticket
+    workflow_context, triage, reply_api, workflow, make_ticket
 ):
     reply_api.return_value = reply_message(
         {"text": "Refunds take 5 days.", "cited": [(0, "5 days")]}
@@ -53,9 +53,9 @@ def test_result_has_the_reply_with_its_sources(
 
 
 def test_high_priority_ticket_pauses_for_a_human(
-    workflow_context, model, workflow, make_ticket
+    workflow_context, triage, workflow, make_ticket
 ):
-    model.outcomes["urgent"] = HIGH
+    triage.outcomes["urgent"] = HIGH
 
     assert (
         run_ticket(workflow, workflow_context, make_ticket(id="T-1", text="urgent"))
@@ -73,14 +73,14 @@ def test_high_priority_ticket_pauses_for_a_human(
 
 
 def test_paused_ticket_stays_paused_on_the_next_run(
-    workflow_context, model, workflow, make_ticket
+    workflow_context, triage, workflow, make_ticket
 ):
-    model.outcomes["urgent"] = HIGH
+    triage.outcomes["urgent"] = HIGH
     ticket = make_ticket(id="T-1", text="urgent")
     run_ticket(workflow, workflow_context, ticket)
 
     assert run_ticket(workflow, workflow_context, ticket) is None
-    assert model.call_count == 1
+    assert triage.call_count == 1
 
 
 @pytest.mark.parametrize(
@@ -110,25 +110,25 @@ def test_paused_ticket_stays_paused_on_the_next_run(
     ],
 )
 def test_resume_finishes_with_the_answer(
-    workflow_context, model, workflow, make_ticket, answer, expected
+    workflow_context, triage, workflow, make_ticket, answer, expected
 ):
-    model.outcomes["urgent"] = HIGH
+    triage.outcomes["urgent"] = HIGH
     run_ticket(workflow, workflow_context, make_ticket(id="T-1", text="urgent"))
 
     result = resume_ticket(workflow, workflow_context, "T-1", answer)
 
     assert to_classified_ticket(result) == expected
     assert workflow.get_state(thread_config("T-1")).next == ()
-    assert model.call_count == 1  # triage did not run again
+    assert triage.call_count == 1  # triage did not run again
 
 
-def test_resume_without_paused_run_raises(workflow_context, model, workflow):
+def test_resume_without_paused_run_raises(workflow_context, triage, workflow):
     with pytest.raises(NotPausedError, match="T-9"):
         resume_ticket(workflow, workflow_context, "T-9", {"approved": True, "note": ""})
 
 
 def test_finished_ticket_returns_saved_result_without_running(
-    workflow_context, model, workflow, make_ticket
+    workflow_context, triage, workflow, make_ticket
 ):
     ticket = make_ticket(id="T-1")
     first = run_ticket(workflow, workflow_context, ticket)
@@ -136,13 +136,13 @@ def test_finished_ticket_returns_saved_result_without_running(
     again = run_ticket(workflow, workflow_context, ticket)
 
     assert again == first
-    assert model.call_count == 1
+    assert triage.call_count == 1
 
 
 def test_crashed_run_continues_where_it_stopped(
-    workflow_context, model, reply_api, workflow, make_ticket
+    workflow_context, triage, reply_api, workflow, make_ticket
 ):
-    model.outcomes["urgent"] = HIGH
+    triage.outcomes["urgent"] = HIGH
     ticket = make_ticket(id="T-1", text="urgent")
     config = thread_config("T-1")
     # Stop the first run right after triage, before the reply is drafted.
@@ -155,12 +155,12 @@ def test_crashed_run_continues_where_it_stopped(
 
     # Continued at draft_reply, without a second triage call, and paused.
     assert run_ticket(workflow, workflow_context, ticket) is None
-    assert model.call_count == 1
+    assert triage.call_count == 1
     assert reply_api.call_count == 1
 
 
 def test_failed_reply_fails_the_ticket_and_the_next_run_only_drafts_again(
-    workflow_context, model, reply_api, workflow, make_ticket
+    workflow_context, triage, reply_api, workflow, make_ticket
 ):
     ticket = make_ticket(id="T-1", text="hi")
     reply_api.return_value = reply_message(stop_reason="refusal")
@@ -172,14 +172,14 @@ def test_failed_reply_fails_the_ticket_and_the_next_run_only_drafts_again(
     batch = run_all([ticket], workflow=workflow, context=workflow_context)
 
     assert [c.ticket_id for c in batch.classified] == ["T-1"]
-    assert model.call_count == 1  # triage was saved before the reply failed
+    assert triage.call_count == 1  # triage was saved before the reply failed
     assert reply_api.call_count == 2
 
 
 def test_run_all_sorts_tickets_into_classified_paused_and_failed(
-    workflow_context, model, workflow, make_ticket
+    workflow_context, triage, workflow, make_ticket
 ):
-    model.outcomes.update(
+    triage.outcomes.update(
         {
             "urgent": HIGH,
             "refused": None,
@@ -201,15 +201,15 @@ def test_run_all_sorts_tickets_into_classified_paused_and_failed(
 
 
 def test_failed_triage_is_retried_on_the_next_run(
-    workflow_context, model, workflow, make_ticket
+    workflow_context, triage, workflow, make_ticket
 ):
-    model.outcomes["flaky"] = None
+    triage.outcomes["flaky"] = None
     ticket = make_ticket(id="T-1", text="flaky")
     assert run_all([ticket], workflow=workflow, context=workflow_context).failed == [
         "T-1"
     ]
 
-    model.outcomes["flaky"] = LOW
+    triage.outcomes["flaky"] = LOW
     batch = run_all([ticket], workflow=workflow, context=workflow_context)
 
     assert [r.ticket_id for r in batch.classified] == ["T-1"]

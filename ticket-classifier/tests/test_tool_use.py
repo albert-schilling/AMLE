@@ -180,7 +180,7 @@ def test_tools_run_after_recall_and_before_the_strategy():
 
 
 def test_tool_results_reach_triage_and_reply(
-    tool_api, model, reply_api, knowledge, tools, make_ticket
+    tool_api, triage, reply_api, knowledge, tools, make_ticket
 ):
     tools.answers["get_order_status"] = IN_TRANSIT
     tool_api.side_effect = [
@@ -194,13 +194,13 @@ def test_tool_results_reach_triage_and_reply(
     )
 
     assert result["tool_use"].calls[0].result == IN_TRANSIT
-    assert "<tool_results>" in model.call_args.kwargs["messages"][0]["content"]
+    assert "<tool_results>" in triage.last_prompt
     reply_blocks = reply_api.call_args.kwargs["messages"][0]["content"]
     assert any("<tool_results>" in block.get("text", "") for block in reply_blocks)
 
 
 def test_a_failing_tool_does_not_fail_the_ticket(
-    tool_api, model, knowledge, tools, make_ticket
+    tool_api, triage, knowledge, tools, make_ticket
 ):
     tools.answers["get_order_status"] = "Timed out"
     tool_api.side_effect = [

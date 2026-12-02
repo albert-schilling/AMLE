@@ -20,9 +20,12 @@ def settings(monkeypatch, tmp_path, results_file):
 
 
 @pytest.fixture
-def triage(model):
-    model.outcomes["urgent"] = HIGH
-    return model
+def triage(triage):
+    """The shared triage fake, plus: an urgent ticket is high priority."""
+
+    triage.outcomes["urgent"] = HIGH
+
+    return triage
 
 
 def tickets(make_ticket):
@@ -77,7 +80,7 @@ def test_run_without_api_key_raises_before_any_work(
 
     with pytest.raises(MissingApiKeyError):
         run(tickets(make_ticket), settings)
-    triage.assert_not_called()
+    assert triage.call_count == 0
     assert not settings.checkpoint_path.exists()
 
 
@@ -88,6 +91,6 @@ def test_run_without_knowledge_index_raises_before_any_work(
 
     with pytest.raises(KnowledgeIndexMissingError):
         run(tickets(make_ticket), settings)
-    triage.assert_not_called()
+    assert triage.call_count == 0
     assert knowledge.queries == []
     assert not settings.checkpoint_path.exists()
