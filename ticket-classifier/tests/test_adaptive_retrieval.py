@@ -8,7 +8,6 @@ from helpers import (
     ScriptedQueries,
     always,
     make_context,
-    retrieved,
 )
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.runtime import Runtime
@@ -65,14 +64,6 @@ def test_router_without_a_choice_searches_iteratively():
     assert route_by_strategy({"retrieval": Retrieval()}) == "iterative"
 
 
-def test_router_edges_lead_to_triage_or_into_the_loop():
-    edges = {(e.source, e.target): e.data for e in build_workflow().get_graph().edges}
-
-    assert edges[("choose_strategy", "triage")] == "direct"
-    # retrieve and iterative share one drawn edge; the run tests below tell them apart.
-    assert ("choose_strategy", "formulate_query") in edges
-
-
 @pytest.fixture
 def run_with(triage, knowledge, make_ticket):
     """Run one ticket with a strategy and scripted queries; returns the nodes that
@@ -114,22 +105,3 @@ def test_retrieve_ticket_searches_once_even_when_weak(run_with, knowledge):
     assert saved["retrieval"].queries == ("so angry",)
     assert saved["retrieval"].ok is False
     assert len(knowledge.queries) == 1
-
-
-def test_iterative_ticket_rewords_a_weak_search(run_with, knowledge):
-    knowledge.passages = [WEAK_PASSAGE]
-    knowledge.by_query = {"refund": [REFUND_PASSAGE]}
-
-    _, saved = run_with("iterative", ScriptedQueries("so angry", "refund"))
-
-    assert saved["retrieval"].queries == ("so angry", "refund")
-    assert saved["retrieval"].ok is True
-
-
-def test_weak_retrieve_result_cannot_be_reworded():
-    weak = retrieved(weak=[WEAK_PASSAGE]).judged(False)
-
-    assert not Retrieval(
-        strategy="retrieve", queries=weak.queries, result=weak.result, ok=False
-    ).can_reword(max_attempts=3)
-    assert weak.can_reword(max_attempts=3)  # iterative, unchanged

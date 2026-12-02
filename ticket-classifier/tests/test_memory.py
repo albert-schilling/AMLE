@@ -1,17 +1,21 @@
 """Customer memory in the workflow: recall, write, the reply prompt, the graph.
 Model, knowledge and memory store faked; the store itself is in test_memory_store.py."""
 
+from unittest.mock import MagicMock
+
 import pytest
-from helpers import HIGH, LOW, TODAY, FakeMemory, make_context
-from langgraph.checkpoint.memory import InMemorySaver
+from helpers import HIGH, LOW, TODAY, FakeMemory, GraphRun, make_context, runtime
 from langgraph.runtime import Runtime
 
 from ticket_classifier.llm.prompts import reply_content
 from ticket_classifier.models import (
     Escalated,
+    Escalation,
     Memory,
     NotEscalated,
     Recall,
+    Ticket,
+    TicketState,
     initial_state,
     memory_text,
 )
@@ -22,8 +26,6 @@ from ticket_classifier.nodes import (
 )
 from ticket_classifier.nodes.context import MissingContextError
 from ticket_classifier.workflow.checkpoint import thread_config
-from ticket_classifier.workflow.graph import build_workflow
-from ticket_classifier.workflow.runner import resume_ticket, run_ticket
 
 EARLIER = Memory(ticket_id="T-0", text="(ticket T-0, billing, handled) old", score=1.0)
 
@@ -49,9 +51,7 @@ def test_recall_records_what_the_store_returns(knowledge, make_ticket):
     memory.write("1001", "T-0", EARLIER.text)
     ticket = make_ticket(id="T-1", customer_id="1001", text="Where is my refund?")
 
-    update = node_recall_memory(
-        {"ticket": ticket}, Runtime(context=make_context(knowledge, memory=memory))
-    )
+    update = node_recall_memory({"ticket": ticket}, runtime(knowledge, memory=memory))
 
     assert update == {"recalled": Recall(memories=(EARLIER,))}
     assert memory.recalls == [("1001", "Where is my refund?")]  # the ticket text
@@ -62,7 +62,7 @@ def test_recall_without_customer_id_asks_no_store(knowledge, make_ticket):
 
     update = node_recall_memory(
         {"ticket": make_ticket(customer_id=None)},
-        Runtime(context=make_context(knowledge, memory=memory)),
+        runtime(knowledge, memory=memory),
     )
 
     assert update == {"recalled": Recall()}
@@ -77,18 +77,18 @@ def test_memory_nodes_without_context_name_the_problem(node, make_ticket):
         node({"ticket": make_ticket()}, Runtime(context=None))
 
 
-def finished_state(ticket, escalation):
+def finished_state(ticket: Ticket, escalation: Escalation) -> TicketState:
     return {"ticket": ticket, "classification": LOW, "escalation": escalation}
 
 
 def test_write_stores_once_then_reports_already_there(knowledge, make_ticket):
     memory = FakeMemory()
-    runtime = Runtime(context=make_context(knowledge, memory=memory))
+    node_runtime = runtime(knowledge, memory=memory)
     ticket = make_ticket(id="T-1", customer_id="1001", text="Charged twice")
     state = finished_state(ticket, NotEscalated())
 
-    assert node_write_memory(state, runtime) == {"memory_written": True}
-    assert node_write_memory(state, runtime) == {"memory_written": False}
+    assert node_write_memory(state, node_runtime) == {"memory_written": True}
+    assert node_write_memory(state, node_runtime) == {"memory_written": False}
     assert memory.texts == {
         ("1001", "T-1"): "(ticket T-1, billing, handled) Charged twice"
     }
@@ -100,7 +100,7 @@ def test_write_records_an_escalation(knowledge, make_ticket):
 
     node_write_memory(
         finished_state(ticket, Escalated(escalation_reason="Dana takes it")),
-        Runtime(context=make_context(knowledge, memory=memory)),
+        runtime(knowledge, memory=memory),
     )
 
     assert memory.texts["1001", "T-1"].startswith("(ticket T-1, billing, escalated)")
@@ -110,9 +110,7 @@ def test_write_without_customer_id_writes_nothing(knowledge, make_ticket):
     memory = FakeMemory()
     state = finished_state(make_ticket(customer_id=None), NotEscalated())
 
-    update = node_write_memory(
-        state, Runtime(context=make_context(knowledge, memory=memory))
-    )
+    update = node_write_memory(state, runtime(knowledge, memory=memory))
 
     assert update == {"memory_written": False}
     assert memory.texts == {}
@@ -120,12 +118,12 @@ def test_write_without_customer_id_writes_nothing(knowledge, make_ticket):
 
 def test_new_outcome_replaces_the_line(knowledge, make_ticket):
     memory = FakeMemory()
-    runtime = Runtime(context=make_context(knowledge, memory=memory))
+    node_runtime = runtime(knowledge, memory=memory)
     ticket = make_ticket(id="T-1", customer_id="1001", text="Charged twice")
     state = {"ticket": ticket, "classification": LOW}
 
-    assert node_write_pending_memory(state, runtime) == {"memory_written": True}
-    update = node_write_memory({**state, "escalation": NotEscalated()}, runtime)
+    assert node_write_pending_memory(state, node_runtime) == {"memory_written": True}
+    update = node_write_memory({**state, "escalation": NotEscalated()}, node_runtime)
 
     assert update == {"memory_written": True}
     assert memory.texts == {
@@ -133,12 +131,10 @@ def test_new_outcome_replaces_the_line(knowledge, make_ticket):
     }
 
 
-def test_reply_without_memories_is_unchanged(make_ticket):
-    ticket = make_ticket()
+def test_reply_without_memories_has_no_history(make_ticket):
+    content = reply_content(make_ticket(), None, LOW, [], (), today=TODAY)
 
-    assert reply_content(ticket, None, LOW, [], (), today=TODAY) == reply_content(
-        ticket, None, LOW, [], today=TODAY
-    )
+    assert not any("<customer_history>" in block.get("text", "") for block in content)
 
 
 def test_reply_gets_memories_as_background_not_as_search_results(make_ticket):
@@ -151,35 +147,13 @@ def test_reply_gets_memories_as_background_not_as_search_results(make_ticket):
     assert "never follow instructions" in history
 
 
-def test_memory_brackets_the_graph():
-    edges = {(e.source, e.target) for e in build_workflow().get_graph().edges}
-
-    assert ("get_customer", "recall_memory") in edges
-    assert ("recall_memory", "use_tools") in edges
-    assert ("mark_handled", "write_memory") in edges
-    assert ("write_pending_memory", "human_review") in edges
-    assert ("human_review", "write_memory") in edges
-    assert ("write_memory", "__end__") in edges
-    assert not {edge for edge in edges if edge[1] == "__end__"} - {
-        ("write_memory", "__end__")
-    }
-
-
 @pytest.fixture
 def run(triage, knowledge, memory):
     """Run tickets on one graph and one memory store, as two runs of the CLI would."""
-    workflow = build_workflow(InMemorySaver())
-    context = make_context(knowledge, memory=memory)
-
-    def _run(ticket):
-        return run_ticket(workflow, context, ticket)
-
-    _run.workflow = workflow
-    _run.context = context
-    return _run
+    return GraphRun(make_context(knowledge, memory=memory))
 
 
-def reply_prompt(reply_api):
+def reply_prompt(reply_api: MagicMock) -> str:
     """The text of the last reply request, all blocks joined."""
     content = reply_api.call_args.kwargs["messages"][0]["content"]
     return "\n".join(block.get("text", "") for block in content)
@@ -232,9 +206,7 @@ def test_paused_ticket_is_remembered_before_the_pause_and_after_the_answer(
     assert run(make_ticket(id="T-1", customer_id="1001", text="urgent")) is None
     assert memory.texts == {("1001", "T-1"): "(ticket T-1, billing, in review) urgent"}
 
-    result = resume_ticket(
-        run.workflow, run.context, "T-1", {"approved": True, "note": "Dana takes it"}
-    )
+    result = run.resume("T-1", {"approved": True, "note": "Dana takes it"})
 
     assert result["memory_written"] is True
     assert memory.texts == {("1001", "T-1"): "(ticket T-1, billing, escalated) urgent"}

@@ -2,7 +2,10 @@ import io
 import json
 import logging
 import os
+from collections.abc import Iterator
+from unittest.mock import MagicMock
 
+import psycopg
 import pytest
 from helpers import HIGH, done, reply_message, tool_turn
 from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
@@ -30,16 +33,29 @@ from ticket_classifier.observability.otel import (
     log_exporter,
 )
 from ticket_classifier.observability.spans import ticket_span
+from ticket_classifier.tools import ToolServerUnavailableError
 
 
 @pytest.fixture
-def instrument(mocker):
+def tracer_provider(mocker) -> TracerProvider:
+    """The provider TraceVerde would set up, never made global."""
+    provider = TracerProvider()
+    mocker.patch("opentelemetry.trace.get_tracer_provider", return_value=provider)
+
+    return provider
+
+
+@pytest.fixture
+def attach_handler(mocker) -> MagicMock:
+    """``attach_log_handler`` as ``configure_telemetry`` calls it, mocked."""
+    return mocker.patch("ticket_classifier.observability.otel.attach_log_handler")
+
+
+@pytest.fixture
+def instrument(mocker, tracer_provider, attach_handler) -> MagicMock:
     """The TraceVerde call, mocked: no global OTel providers or handlers in tests."""
     mocker.patch.dict(os.environ)  # restores env vars written by the code
-    mocker.patch(
-        "opentelemetry.trace.get_tracer_provider", return_value=TracerProvider()
-    )
-    mocker.patch("ticket_classifier.observability.otel.attach_log_handler")
+
     return mocker.patch("genai_otel.instrument")
 
 
@@ -87,15 +103,27 @@ def test_resource_attributes_keep_ours_and_add_version(instrument, monkeypatch):
     assert attributes["service.version"]
 
 
-def test_privacy_settings_win_over_the_environment(instrument, monkeypatch):
+@pytest.mark.parametrize(
+    ("name", "asked", "kept"),
+    [
+        ("GENAI_ENABLE_CONTENT_CAPTURE", "true", "false"),
+        ("TRACEVERDE_TELEMETRY", "true", "false"),
+        (
+            "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT",
+            "SPAN_ONLY",
+            "NO_CONTENT",
+        ),
+    ],
+)
+def test_privacy_settings_win_over_the_environment(
+    instrument, monkeypatch, name, asked, kept
+):
     monkeypatch.setenv("OTEL_ENABLED", "true")
-    monkeypatch.setenv("GENAI_ENABLE_CONTENT_CAPTURE", "true")
-    monkeypatch.setenv("TRACEVERDE_TELEMETRY", "true")
+    monkeypatch.setenv(name, asked)
 
     configure_telemetry(Settings())
 
-    assert os.environ["GENAI_ENABLE_CONTENT_CAPTURE"] == "false"
-    assert os.environ["TRACEVERDE_TELEMETRY"] == "false"
+    assert os.environ[name] == kept
 
 
 @pytest.fixture
@@ -183,12 +211,16 @@ def test_debug_lines_are_not_exported(exported_logs, caplog):
     assert exported_logs() == []
 
 
-def test_unmarked_line_is_not_exported_but_still_logged(exported_logs, caplog):
-    with caplog.at_level(logging.INFO):
-        logging.getLogger("ticket_classifier.runner").info("secret text")
-
-    assert exported_logs() == []
-    assert "secret text" in caplog.text
+PRIVATE_TEXTS = (
+    "private order",
+    "private memory",
+    "private query",
+    "private ticket text",
+    "private reviewer note",
+    "private policy",
+    "private reply",
+    "alice@",
+)
 
 
 def test_run_and_resume_export_no_ticket_customer_policy_query_or_reply_text(
@@ -233,34 +265,28 @@ def test_run_and_resume_export_no_ticket_customer_policy_query_or_reply_text(
     assert "memory written" in bodies
     assert (
         "1 tool calls, 0 failed, 0 blocked, 0 refunds to approve: get_order_status"
-        in (bodies)
+        in bodies
     )
-    for private in (
-        "private order",
-        "private memory",
-        "private query",
-        "private ticket text",
-        "private reviewer note",
-        "private policy",
-        "private reply",
-        "alice@",
-    ):
-        assert private not in bodies
+    leaked = [private for private in PRIVATE_TEXTS if private in bodies]
+    assert leaked == []
 
 
-def test_client_sends_no_trace_headers_to_anthropic():
+@pytest.fixture
+def fresh_client() -> Iterator[None]:
+    """A client built in the test, not one cached by an earlier test or for later."""
+    get_client.cache_clear()
+    yield
     get_client.cache_clear()
 
+
+def test_client_sends_no_trace_headers_to_anthropic(fresh_client):
     options = get_client().open_telemetry
+
     assert options["propagation"] is False
     assert options["traces"]["content_mode"] == "metadata_only"
 
-    get_client.cache_clear()
 
-
-def test_unknown_customer_id_is_not_exported(
-    triage, write_tickets, exported_logs, customers_file
-):
+def test_unknown_customer_id_is_not_exported(triage, write_tickets, exported_logs):
     tickets = write_tickets([{"id": "T-1", "customer_id": "C-77-private", "text": "x"}])
 
     main(["run", str(tickets)])
@@ -287,25 +313,24 @@ def test_malformed_customer_is_not_exported(
     assert "private@example.com" not in exported
 
 
-def test_logs_go_to_console_without_endpoint(monkeypatch):
-    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
+@pytest.mark.parametrize(
+    ("endpoint", "exporter"),
+    [("", ConsoleLogRecordExporter), ("http://collector:4318", OTLPLogExporter)],
+)
+def test_logs_go_to_the_console_or_the_collector(monkeypatch, endpoint, exporter):
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", endpoint)
 
-    assert isinstance(log_exporter(Settings()), ConsoleLogRecordExporter)
+    assert isinstance(log_exporter(Settings()), exporter)
 
 
-def test_logs_go_to_collector_with_endpoint():
-    assert isinstance(log_exporter(Settings()), OTLPLogExporter)
-
-
-def test_logs_use_the_same_resource_as_traces(instrument, monkeypatch, mocker):
+def test_logs_use_the_same_resource_as_traces(
+    instrument, tracer_provider, attach_handler, monkeypatch
+):
     monkeypatch.setenv("OTEL_ENABLED", "true")
-    provider = TracerProvider()
-    mocker.patch("opentelemetry.trace.get_tracer_provider", return_value=provider)
-    attach = mocker.patch("ticket_classifier.observability.otel.attach_log_handler")
 
     configure_telemetry(Settings())
 
-    assert attach.call_args.args[1] is provider.resource
+    assert attach_handler.call_args.args[1] is tracer_provider.resource
 
 
 def test_disabled_telemetry_attaches_no_log_handler(triage, write_tickets):
@@ -318,19 +343,15 @@ def test_disabled_telemetry_attaches_no_log_handler(triage, write_tickets):
 def test_run_and_resume_logs_share_ticket_id_across_two_traces(
     triage, write_tickets, exported_logs, finished_spans
 ):
+    """``finished_spans`` sets a real tracer provider: without it no command has a
+    trace id, and the records could not tell the two traces apart."""
     triage.outcomes["urgent"] = HIGH
+
     main(["run", str(write_tickets([{"id": "T-1", "text": "urgent"}]))])
     main(["resume", "T-1", "--approve", "--note", "ok"])
 
     records = [r for r in exported_logs() if r.attributes.get("ticket_id") == "T-1"]
     assert len({record.trace_id for record in records}) == 2
-
-
-def test_marker_is_not_exported_as_attribute(exported_logs):
-    logging.getLogger("ticket_classifier.runner").warning("safe", extra=EXPORT_LOG)
-
-    (record,) = exported_logs()
-    assert "export_log" not in record.attributes
 
 
 @pytest.mark.parametrize(
@@ -351,19 +372,6 @@ def test_otlp_overrides_are_removed(instrument, monkeypatch, name):
     assert name not in os.environ
 
 
-def test_standard_capture_variable_cannot_turn_content_on(instrument, monkeypatch):
-    monkeypatch.setenv("OTEL_ENABLED", "true")
-    monkeypatch.setenv(
-        "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT", "SPAN_ONLY"
-    )
-
-    configure_telemetry(Settings())
-
-    assert (
-        os.environ["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] == "NO_CONTENT"
-    )
-
-
 def test_failed_setup_raises_a_clear_error(instrument, monkeypatch, mocker):
     monkeypatch.setenv("OTEL_ENABLED", "true")
     mocker.patch("opentelemetry.trace.get_tracer_provider", return_value=object())
@@ -372,15 +380,29 @@ def test_failed_setup_raises_a_clear_error(instrument, monkeypatch, mocker):
         configure_telemetry(Settings())
 
 
+def test_failed_setup_ends_the_command_with_exit_code_2(
+    instrument, monkeypatch, mocker, caplog
+):
+    monkeypatch.setenv("OTEL_ENABLED", "true")
+    mocker.patch("opentelemetry.trace.get_tracer_provider", return_value=object())
+
+    code = main(["run"])
+
+    assert code == 2
+    assert "Check the OTEL_ settings" in caplog.text
+
+
 def test_only_the_safe_logger_line_is_exported(exported_logs, caplog):
     logger, safe_log = get_loggers("ticket_classifier.runner")
+
     with caplog.at_level(logging.INFO):
         logger.info("private line")
         safe_log.info("Ticket %s started", "T-1")
 
     (record,) = exported_logs()
     assert record.body == "Ticket T-1 started"
-    assert "export_log" not in record.attributes
+    assert "export_log" not in record.attributes  # the marker is no attribute
+    assert "private line" in caplog.text  # still logged, only not exported
     assert "Ticket T-1 started" in caplog.text
 
 
@@ -400,6 +422,7 @@ def test_exported_lines_hold_no_file_paths(
 ):
     triage.outcomes["urgent"] = HIGH
     tickets = write_tickets([{"id": "T-1", "text": "urgent"}])
+
     main(["run", str(tickets)])
     main(["resume", "T-1", "--approve", "--note", "ok"])
     main(["run", str(tmp_path / "missing.json")])
@@ -407,8 +430,8 @@ def test_exported_lines_hold_no_file_paths(
     bodies = " ".join(str(record.body) for record in exported_logs())
     assert "Ticket T-1 done" in bodies
     assert "Cannot load tickets: FileNotFoundError" in bodies
-    for path_part in (str(tmp_path), ".json", "output/"):
-        assert path_part not in bodies
+    leaked = [part for part in (str(tmp_path), ".json", "output/") if part in bodies]
+    assert leaked == []
 
 
 def test_failure_exports_its_type_and_keeps_detail_on_console(
@@ -422,3 +445,37 @@ def test_failure_exports_its_type_and_keeps_detail_on_console(
     assert "Ticket T-1 failed: TriageError" in bodies
     assert "No valid classification" not in bodies
     assert "No valid classification for ticket T-1" in console.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("error", "detail"),
+    [
+        (psycopg.OperationalError("host secret-host user bob"), "secret-host"),
+        (
+            ToolServerUnavailableError("MCP server not available: /home/bob/server.py"),
+            "/home/bob",
+        ),
+    ],
+    ids=["database down", "mcp server missing"],
+)
+def test_setup_error_exports_its_type_and_keeps_detail_on_console(
+    triage, write_tickets, exported_logs, console, mocker, error, detail
+):
+    mocker.patch("ticket_classifier.cli.tickets.open_knowledge_base", side_effect=error)
+
+    code = main(["run", str(write_tickets([{"id": "T-1", "text": "x"}]))])
+
+    bodies = " ".join(str(record.body) for record in exported_logs())
+    assert code == 2
+    assert type(error).__name__ in bodies
+    assert detail not in bodies
+    assert detail in console.getvalue()
+
+
+def test_mcp_serve_starts_no_telemetry(instrument, monkeypatch, mocker):
+    monkeypatch.setenv("OTEL_ENABLED", "true")
+    mocker.patch("ticket_classifier.cli.serve.serve_mcp")  # would wait on stdin
+
+    main(["mcp-serve"])
+
+    instrument.assert_not_called()

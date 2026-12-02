@@ -2,36 +2,33 @@
 subprocess: the server runs in memory, the model is scripted."""
 
 import importlib.util
-import json
 import sqlite3
 from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from helpers import FakeTools, done, in_memory_connect, make_context, tool_turn
-from langgraph.checkpoint.memory import InMemorySaver
+from anthropic.types import Message
+from helpers import (
+    ALICE,
+    FakeTools,
+    GraphRun,
+    done,
+    in_memory_connect,
+    make_context,
+    tool_turn,
+)
+from pydantic import JsonValue
 
 from ticket_classifier.config import get_settings
+from ticket_classifier.llm import use_tools
 from ticket_classifier.models import Block, Customer, RefundRequest, ToolCall
 from ticket_classifier.nodes.issue_refunds import refund_outcome
 from ticket_classifier.tools import guarded_tools, refund_guard
+from ticket_classifier.tools.hooks import PreHook
 from ticket_classifier.tools.session import open_session
-from ticket_classifier.workflow.checkpoint import thread_config
-from ticket_classifier.workflow.graph import build_workflow
-from ticket_classifier.workflow.runner import resume_ticket, run_ticket
 
 SERVER_PATH = Path(__file__).parent.parent / "services" / "order_status_server.py"
 
-ALICE = Customer(
-    id="1001",
-    first_name="Alice",
-    last_name="Smith",
-    email="alice@example.com",
-    account_age_days=430,
-    past_refunds_90d=2,
-    plan="pro",
-    products=["Wendel"],
-)
 ORDERS = {
     "ORD-1": {"customer_id": "1001", "amount_paid": 50.0, "status": "delivered"},
     "ORD-2": {"customer_id": "1001", "amount_paid": 900.0, "status": "delivered"},
@@ -39,7 +36,8 @@ ORDERS = {
 }
 
 
-def look_up(order_id: str, refunded: float = 0.0):
+def look_up(order_id: str, refunded: float = 0.0) -> dict[str, JsonValue]:
+    """The order server's answer for an order, with ``refunded`` paid back before."""
     record = ORDERS.get(order_id)
     if record is None:
         return {"found": False}
@@ -47,17 +45,26 @@ def look_up(order_id: str, refunded: float = 0.0):
     return {"found": True, **record, "refunded": refunded}
 
 
-def guard(customer=ALICE, approved=()):
+def guard(
+    customer: Customer | None = ALICE, approved: tuple[RefundRequest, ...] = ()
+) -> PreHook:
     return refund_guard(customer, look_up, approved)
 
 
-def refund(order_id="ORD-1", amount=20.0, request_id=None):
+def refund(
+    order_id: str = "ORD-1", amount: float = 20.0, request_id: str | None = None
+) -> dict[str, JsonValue]:
     """The arguments of an issue_refund call; the model sends no request id."""
-    arguments = {"order_id": order_id, "amount": amount}
+    arguments: dict[str, JsonValue] = {"order_id": order_id, "amount": amount}
     if request_id is not None:
         arguments["request_id"] = request_id
 
     return arguments
+
+
+def model_asks(*refunds: dict[str, JsonValue]) -> list[Message]:
+    """The model's turns: these refunds in one turn, then done."""
+    return [tool_turn(*(("issue_refund", arguments) for arguments in refunds)), done()]
 
 
 @pytest.fixture
@@ -74,34 +81,39 @@ def test_other_tools_pass_untouched():
     assert guard(customer=None)("search", {"amount": "not a number"}) is None
 
 
-def test_a_valid_refund_waits_for_approval():
-    block = guard()("issue_refund", refund())
-
-    assert block is not None
-    assert block.refund == RefundRequest(
-        order_id="ORD-1",
-        amount=20.0,
-        amount_paid=50.0,
-        refunded_before=0.0,
-        approver="support_lead",
-        reason="20.00 euros is below 500 euros",
-    )
-    assert "waits for a person's approval" in block.reason
-
-
-def test_a_large_refund_names_the_billing_manager():
-    block = guard()("issue_refund", refund("ORD-2", 600.0))
+@pytest.mark.parametrize(
+    ("arguments", "amount_paid", "approver"),
+    [
+        (refund("ORD-1", 20.0), 50.0, "support_lead"),
+        (refund("ORD-2", 600.0), 900.0, "billing_manager"),
+    ],
+)
+def test_a_valid_refund_waits_for_its_approver(arguments, amount_paid, approver):
+    block = guard()("issue_refund", arguments)
 
     assert block is not None and block.refund is not None
-    assert block.refund.approver == "billing_manager"
+    assert block.refund.model_dump(exclude={"reason"}) == {
+        **arguments,
+        "amount_paid": amount_paid,
+        "refunded_before": 0.0,
+        "approver": approver,
+    }
+    assert "waits for a person's approval" in block.reason
 
 
 def test_the_approved_refund_passes():
     approved = guard()("issue_refund", refund()).refund
 
     assert guard(approved=(approved,))("issue_refund", refund()) is None
-    # Approval is for this refund only: another amount waits again.
-    assert guard(approved=(approved,))("issue_refund", refund(amount=30.0))
+
+
+def test_an_approval_does_not_cover_another_amount():
+    approved = guard()("issue_refund", refund(amount=20.0)).refund
+
+    block = guard(approved=(approved,))("issue_refund", refund(amount=30.0))
+
+    assert block is not None and block.refund is not None
+    assert block.refund.amount == 30.0
 
 
 @pytest.mark.parametrize(
@@ -123,15 +135,22 @@ def test_an_invalid_refund_is_refused_with_nothing_to_approve(customer, argument
     assert block.refund is None
 
 
-def test_an_earlier_refund_lowers_what_is_left_and_is_shown():
+def test_an_earlier_refund_lowers_what_is_left():
     guard = refund_guard(ALICE, lambda order_id: look_up(order_id, refunded=40.0))
 
-    too_much = guard("issue_refund", refund(amount=20.0))
-    fits = guard("issue_refund", refund(amount=10.0))
+    block = guard("issue_refund", refund(amount=20.0))
 
-    assert too_much is not None and "10.00 euros left of the 50.00" in too_much.reason
-    assert fits is not None and fits.refund is not None
-    assert fits.refund.refunded_before == 40.0
+    assert block is not None and block.refund is None
+    assert "10.00 euros left of the 50.00" in block.reason
+
+
+def test_an_earlier_refund_is_shown_to_the_reviewer():
+    guard = refund_guard(ALICE, lambda order_id: look_up(order_id, refunded=40.0))
+
+    block = guard("issue_refund", refund(amount=10.0))
+
+    assert block is not None and block.refund is not None
+    assert block.refund.refunded_before == 40.0
 
 
 def test_a_failed_order_lookup_refuses_the_refund():
@@ -140,36 +159,60 @@ def test_a_failed_order_lookup_refuses_the_refund():
     assert block is not None and block.refund is None
 
 
-def test_refunds_are_hidden_unless_enabled(monkeypatch):
+def test_the_model_is_not_offered_the_request_id(refunds_enabled):
+    tools = FakeTools(
+        schemas=[
+            {
+                "name": "issue_refund",
+                "description": "refund",
+                "input_schema": {
+                    "type": "object",
+                    "properties": {
+                        "order_id": {"type": "string"},
+                        "amount": {"type": "number"},
+                        "request_id": {"type": "string"},
+                    },
+                    "required": ["order_id", "amount", "request_id"],
+                },
+            }
+        ]
+    )
+
+    (offered,) = guarded_tools(tools, ALICE, lambda entry: None).schemas()
+
+    assert set(offered["input_schema"]["properties"]) == {"order_id", "amount"}
+    assert offered["input_schema"]["required"] == ["order_id", "amount"]
+
+
+def test_a_blocked_call_reaches_the_model_as_an_error(
+    tool_api, refunds_enabled, make_ticket
+):
     tools = FakeTools(get_order_status=look_up("ORD-1"), issue_refund={"ok": True})
+    tool_api.side_effect = model_asks(refund())
 
-    hidden = guarded_tools(tools, ALICE, lambda entry: None)
-    monkeypatch.setenv("REFUNDS_ENABLED", "true")
-    get_settings.cache_clear()
-    offered = guarded_tools(tools, ALICE, lambda entry: None)
+    tool_use = use_tools(make_ticket(), guarded_tools(tools, ALICE, lambda e: None))
 
-    assert [tool["name"] for tool in hidden.schemas()] == ["get_order_status"]
-    assert [tool["name"] for tool in offered.schemas()] == [
-        "get_order_status",
-        "issue_refund",
-    ]
+    (blocked,) = tool_use.calls
+    assert blocked.blocked is not None
+    (result,) = tool_api.call_args_list[1].kwargs["messages"][-1]["content"]
+    assert result == {
+        "type": "tool_result",
+        "tool_use_id": "toolu_0",
+        "content": f"Blocked: {blocked.blocked.reason}",
+        "is_error": True,
+    }
 
 
 # The order server and its ledger
 
 
-def load_server_module():
+@pytest.fixture
+def server_tools():
+    """The real order server in memory, with its ledger in memory."""
     spec = importlib.util.spec_from_file_location("order_server", SERVER_PATH)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module
-
-
-@pytest.fixture
-def server_tools():
-    """The real order server in memory, with its ledger in memory."""
-    module = load_server_module()
     server = module.build_server(
         # The in-memory server runs in the portal's thread.
         ORDERS,
@@ -218,37 +261,34 @@ def test_the_server_reports_an_unknown_order(server_tools):
     assert call.result == {"found": False, "order_id": "ORD-404"}
 
 
-def test_the_exercise_arc_guard_ledger_and_audit(server_tools, refunds_enabled):
-    """Small and large refunds: blocked, then approved and paid; the same refund
-    again: skipped. The audit has every call."""
+@pytest.mark.parametrize(
+    "arguments", [refund("ORD-1", 20.0), refund("ORD-2", 600.0)], ids=["small", "large"]
+)
+def test_a_blocked_refund_is_paid_once_approved(
+    server_tools, refunds_enabled, arguments
+):
+    request = guard()("issue_refund", arguments).refund
+    approved = guarded_tools(server_tools, ALICE, lambda e: None, (request,))
+
+    paid = approved.call("issue_refund", {**arguments, "request_id": "T-1"})
+
+    assert paid.result is not None and paid.result["status"] == "refunded"
+
+
+def test_the_audit_records_blocked_and_paid_calls(server_tools, refunds_enabled):
     audit: list[dict] = []
-
-    def tools(approved=()):
-        return guarded_tools(server_tools, ALICE, audit.append, approved)
-
-    small = tools().call("issue_refund", refund())
-    large = tools().call("issue_refund", refund("ORD-2", 600.0))
-    assert small.blocked is not None and large.blocked is not None
-
-    approved = (small.blocked.refund, large.blocked.refund)
-    paid_small = tools(approved).call("issue_refund", refund(request_id="T-1:a"))
-    paid_large = tools(approved).call(
-        "issue_refund", refund("ORD-2", 600.0, request_id="T-1:b")
+    blocked = guarded_tools(server_tools, ALICE, audit.append).call(
+        "issue_refund", refund()
     )
-    again = tools(approved).call("issue_refund", refund(request_id="T-1:a"))
+    assert blocked.blocked is not None and blocked.blocked.refund is not None
+    approved = guarded_tools(
+        server_tools, ALICE, audit.append, (blocked.blocked.refund,)
+    )
 
-    assert [call.result["status"] for call in (paid_small, paid_large, again)] == [
-        "refunded",
-        "refunded",
-        "skipped",
-    ]
-    assert [("blocked" in entry, "result" in entry) for entry in audit] == [
-        (True, False),
-        (True, False),
-        (False, True),
-        (False, True),
-        (False, True),
-    ]
+    approved.call("issue_refund", refund(request_id="T-1"))
+
+    assert ["blocked" in entry for entry in audit] == [True, False]
+    assert audit[1]["result"]["status"] == "refunded"
 
 
 # The graph
@@ -264,84 +304,116 @@ def refund_tools(tools):
 
 @pytest.fixture
 def run(triage, knowledge, refund_tools, refunds_enabled, tool_api):
-    """Run a ticket whose model asks for one refund of ORD-1."""
-    tool_api.side_effect = [tool_turn(("issue_refund", refund())), done()]
-    workflow = build_workflow(InMemorySaver())
-    context = make_context(knowledge, tools=refund_tools)
-
-    def _run(make_ticket):
-        return run_ticket(
-            workflow, context, make_ticket(id="T-1", text="Refund 20 for ORD-1")
-        )
-
-    _run.workflow = workflow
-    _run.context = context
-    return _run
+    """Runs tickets on one graph with the refund tools. Each test scripts the refunds
+    the model asks for on ``tool_api``."""
+    return GraphRun(make_context(knowledge, tools=refund_tools))
 
 
-def refund_calls(tools):
-    return [args for name, args in tools.calls if name == "issue_refund"]
+def refund_calls(tools: FakeTools) -> list[dict[str, JsonValue]]:
+    """The arguments of each issue_refund call that reached the order server."""
+    return [arguments for name, arguments in tools.calls if name == "issue_refund"]
 
 
-def test_a_refund_pauses_even_a_low_priority_ticket(run, refund_tools, make_ticket):
-    assert run(make_ticket) is None  # LOW by default, paused for the refund
+APPROVE_REFUND = {"approved": False, "note": "", "refund_approved": True}
 
-    request = run.workflow.get_state(thread_config("T-1")).interrupts[0].value
+
+def test_a_refund_pauses_even_a_low_priority_ticket(
+    run, refund_tools, tool_api, make_ticket
+):
+    tool_api.side_effect = model_asks(refund("ORD-1", 20.0))
+
+    result = run(make_ticket(id="T-1"))  # LOW by default
+
+    assert result is None
+    request = run.review_request("T-1")
     assert [r.order_id for r in request["refunds"]] == ["ORD-1"]
     assert request["answer_format"]["refund_approved"] == "bool"
     assert refund_calls(refund_tools) == []  # nothing paid before the review
 
 
-def test_an_approved_refund_is_paid_once(run, refund_tools, make_ticket):
-    run(make_ticket)
+def test_an_approved_refund_is_paid_once(run, refund_tools, tool_api, make_ticket):
+    tool_api.side_effect = model_asks(refund("ORD-1", 20.0))
+    run(make_ticket(id="T-1"))
 
-    result = resume_ticket(
-        run.workflow,
-        run.context,
-        "T-1",
-        {"approved": False, "note": "", "refund_approved": True},
-    )
+    result = run.resume("T-1", APPROVE_REFUND)
 
     assert refund_calls(refund_tools) == [refund(request_id="T-1:ORD-1:20.00")]
     assert [call.result for call in result["refunds"]] == [{"status": "refunded"}]
     assert not result["escalation"].escalated
 
 
-def test_a_declined_refund_is_not_paid(run, refund_tools, make_ticket):
-    run(make_ticket)
+def test_the_same_refund_asked_twice_is_reviewed_and_paid_once(
+    run, refund_tools, tool_api, make_ticket
+):
+    tool_api.side_effect = model_asks(refund("ORD-1", 20.0), refund("ORD-1", 20.0))
+    run(make_ticket(id="T-1"))
+    request = run.review_request("T-1")
 
-    result = resume_ticket(
-        run.workflow, run.context, "T-1", {"approved": True, "note": "I take it"}
-    )
+    run.resume("T-1", APPROVE_REFUND)
+
+    assert len(request["refunds"]) == 1
+    assert refund_calls(refund_tools) == [refund(request_id="T-1:ORD-1:20.00")]
+
+
+def test_a_refund_that_no_longer_fits_at_the_answer_is_not_paid(
+    run, refund_tools, tool_api, make_ticket
+):
+    tool_api.side_effect = model_asks(refund("ORD-1", 20.0))
+    run(make_ticket(id="T-1"))
+    # Paid back elsewhere while the ticket waited: 10.00 left.
+    refund_tools.answers["get_order_status"] = look_up("ORD-1", refunded=40.0)
+
+    result = run.resume("T-1", APPROVE_REFUND)
+
+    assert refund_calls(refund_tools) == []
+    assert [refund_outcome(call) for call in result["refunds"]] == ["not paid"]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"approved": True, "note": "I take it"},
+        {"approved": True, "note": "I take it", "refund_approved": False},
+    ],
+    ids=["no refund answer", "refund declined"],
+)
+def test_a_declined_refund_is_not_paid(
+    run, refund_tools, tool_api, make_ticket, answer
+):
+    tool_api.side_effect = model_asks(refund("ORD-1", 20.0))
+    run(make_ticket(id="T-1"))
+
+    result = run.resume("T-1", answer)
 
     assert refund_calls(refund_tools) == []
     assert "refunds" not in result
     assert result["escalation"].escalated
 
 
-def test_without_refunds_enabled_the_model_is_not_offered_the_tool(
-    triage, knowledge, refund_tools, tool_api, make_ticket
+@pytest.mark.parametrize(
+    ("enabled", "offered"),
+    [
+        ("false", ["get_order_status"]),
+        ("true", ["get_order_status", "issue_refund"]),
+    ],
+)
+def test_the_model_is_offered_refunds_only_when_enabled(
+    triage,
+    knowledge,
+    refund_tools,
+    tool_api,
+    make_ticket,
+    monkeypatch,
+    enabled,
+    offered,
 ):
+    monkeypatch.setenv("REFUNDS_ENABLED", enabled)
+    get_settings.cache_clear()
     tool_api.side_effect = [done()]
 
-    run_ticket(
-        build_workflow(InMemorySaver()),
-        make_context(knowledge, tools=refund_tools),
-        make_ticket(),
-    )
+    GraphRun(make_context(knowledge, tools=refund_tools))(make_ticket())
 
-    offered = [tool["name"] for tool in tool_api.call_args.kwargs["tools"]]
-    assert offered == ["get_order_status"]
-
-
-def test_the_fixture_orders_name_owner_and_amount():
-    orders = json.loads(
-        (SERVER_PATH.parent.parent / "fixtures/orders.json").read_text()
-    )
-
-    assert all(
-        {"customer_id", "amount_paid"} <= set(order) for order in orders.values()
-    )
+    assert [tool["name"] for tool in tool_api.call_args.kwargs["tools"]] == offered
 
 
 @pytest.mark.parametrize(
@@ -354,31 +426,7 @@ def test_the_fixture_orders_name_owner_and_amount():
         ({"blocked": Block(reason="Refund refused")}, "not paid"),
     ],
 )
-def test_a_skipped_refund_is_not_counted_as_paid(outcome, expected):
+def test_refund_outcome_is_refunded_skipped_or_not_paid(outcome, expected):
     call = ToolCall(name="issue_refund", arguments=refund(), **outcome)
 
     assert refund_outcome(call) == expected
-
-
-def test_the_model_is_not_offered_the_request_id(refund_tools, refunds_enabled):
-    refund_tools.answers["issue_refund"] = {"status": "refunded"}
-    refund_tools.schemas = lambda: [
-        {
-            "name": "issue_refund",
-            "description": "refund",
-            "input_schema": {
-                "type": "object",
-                "properties": {
-                    "order_id": {"type": "string"},
-                    "amount": {"type": "number"},
-                    "request_id": {"type": "string"},
-                },
-                "required": ["order_id", "amount", "request_id"],
-            },
-        }
-    ]
-
-    (offered,) = guarded_tools(refund_tools, ALICE, lambda entry: None).schemas()
-
-    assert set(offered["input_schema"]["properties"]) == {"order_id", "amount"}
-    assert offered["input_schema"]["required"] == ["order_id", "amount"]

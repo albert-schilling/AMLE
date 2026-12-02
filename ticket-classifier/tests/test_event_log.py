@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -8,14 +9,12 @@ from ticket_classifier.observability.event_log import log_event
 
 
 @pytest.fixture
-def event_log_file(monkeypatch, tmp_path):
-    path = tmp_path / "out" / "events.jsonl"
-    monkeypatch.setenv("EVENT_LOG_FILE", str(path))
-    get_settings.cache_clear()
-    return path
+def event_log_file() -> Path:
+    """The default path, in ``tmp_path`` as the tests run there."""
+    return get_settings().event_log_file
 
 
-def records(path):
+def records(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text().splitlines()]
 
 

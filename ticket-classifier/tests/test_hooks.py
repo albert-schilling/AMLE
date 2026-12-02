@@ -1,14 +1,18 @@
 """The hook mechanism around tool calls: pre-hooks veto, post-hooks record."""
 
+from collections.abc import Callable
+
 from helpers import FakeTools
+from pydantic import JsonValue
 
 from ticket_classifier.models import Block, ToolCall
 from ticket_classifier.tools import HookedTools, Hooks, audit_hook, run_hooked
+from ticket_classifier.tools.hooks import PreHook
 
 RESULT = {"found": True}
 
 
-def executed(calls: list[str]):
+def executed(calls: list[str]) -> Callable[[], ToolCall]:
     """A tool that records that it ran."""
 
     def execute() -> ToolCall:
@@ -18,8 +22,13 @@ def executed(calls: list[str]):
     return execute
 
 
-def block_all(reason: str):
-    return lambda name, arguments: Block(reason=reason)
+def block_all(reason: str) -> PreHook:
+    """A pre-hook that blocks every call."""
+
+    def block(name: str, arguments: dict[str, JsonValue]) -> Block:
+        return Block(reason=reason)
+
+    return block
 
 
 def test_without_hooks_the_tool_runs():

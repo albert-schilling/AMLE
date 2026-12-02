@@ -2,8 +2,10 @@ import pytest
 
 from ticket_classifier.models import (
     Block,
+    Priority,
     RefundRequest,
     TicketClassification,
+    TicketState,
     ToolCall,
     ToolUse,
 )
@@ -24,8 +26,10 @@ NOTHING_LOOKED_UP = ToolUse()
 
 
 def state_with(
-    priority: str, tool_use: ToolUse = NOTHING_LOOKED_UP, asks_for_refund=False
-) -> dict:
+    priority: Priority,
+    tool_use: ToolUse = NOTHING_LOOKED_UP,
+    asks_for_refund: bool = False,
+) -> TicketState:
     return {
         "classification": TicketClassification(
             category="billing", priority=priority, asks_for_refund=asks_for_refund
@@ -34,31 +38,29 @@ def state_with(
     }
 
 
-def test_high_priority_goes_to_a_human():
-    assert route_after_draft(state_with("high")) == WRITE_PENDING_MEMORY
+BLOCKED_REFUND = ToolCall(
+    name="issue_refund",
+    arguments={"order_id": "ORD-1", "amount": 20.0},
+    blocked=Block(reason="waits for approval", refund=REFUND),
+)
 
 
-@pytest.mark.parametrize("priority", ["low", "medium"])
-def test_other_priorities_are_handled_automatically(priority):
-    assert route_after_draft(state_with(priority)) == MARK_HANDLED
-
-
-def test_a_refund_to_approve_goes_to_a_human_whatever_the_priority():
-    blocked = ToolCall(
-        name="issue_refund",
-        arguments={"order_id": "ORD-1", "amount": 20.0},
-        blocked=Block(reason="waits for approval", refund=REFUND),
-    )
-
-    state = state_with("low", ToolUse(calls=(blocked,)))
-
+@pytest.mark.parametrize(
+    "state",
+    [
+        state_with("high"),
+        state_with("low", asks_for_refund=True),
+        state_with("low", ToolUse(calls=(BLOCKED_REFUND,))),
+    ],
+    ids=["high priority", "asks for money back", "refund to approve"],
+)
+def test_goes_to_a_human(state: TicketState):
     assert route_after_draft(state) == WRITE_PENDING_MEMORY
 
 
-def test_a_ticket_asking_for_money_goes_to_a_human_without_a_refund_call():
-    assert route_after_draft(state_with("low", asks_for_refund=True)) == (
-        WRITE_PENDING_MEMORY
-    )
+@pytest.mark.parametrize("priority", ["low", "medium"])
+def test_other_priorities_are_handled_automatically(priority: Priority):
+    assert route_after_draft(state_with(priority)) == MARK_HANDLED
 
 
 def test_a_refused_refund_needs_no_human():
@@ -68,6 +70,6 @@ def test_a_refused_refund_needs_no_human():
         blocked=Block(reason="Refund refused: the order was not found"),
     )
 
-    assert route_after_draft(state_with("low", ToolUse(calls=(refused,)))) == (
-        MARK_HANDLED
-    )
+    state = state_with("low", ToolUse(calls=(refused,)))
+
+    assert route_after_draft(state) == MARK_HANDLED

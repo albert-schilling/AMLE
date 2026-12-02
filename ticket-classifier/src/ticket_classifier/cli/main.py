@@ -16,7 +16,12 @@ from ..knowledge import (
     results_table,
     thresholds_table,
 )
-from ..observability import configure_logging, configure_telemetry, get_loggers
+from ..observability import (
+    TelemetrySetupError,
+    configure_logging,
+    configure_telemetry,
+    get_loggers,
+)
 from ..storage import load_tickets
 from ..tools import ToolServerUnavailableError
 from ..workflow import NotPausedError
@@ -54,7 +59,13 @@ def main(argv: list[str] | None = None) -> int:
     configure_logging(settings)
     if not isinstance(args, McpServeArgs):
         # The server makes no model call, and its stdout is the protocol.
-        configure_telemetry(settings)  # before the first Anthropic client is created
+        try:
+            configure_telemetry(settings)  # before the first Anthropic client
+        except TelemetrySetupError as error:
+            logger.error(
+                "%s. Check the OTEL_ settings or set OTEL_ENABLED=false", error
+            )
+            return 2
 
     name, command = choose_command(args, settings)
     # Root span of the command: every span and log line of this process is in it.

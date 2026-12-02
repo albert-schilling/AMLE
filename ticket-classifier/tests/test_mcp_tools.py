@@ -39,13 +39,15 @@ async def slow_lookup() -> str:
 
 
 @pytest.fixture
-def tools():
+def order_tools():
     with open_session(in_memory_connect(server, timedelta(seconds=0.2))) as opened:
         yield opened
 
 
-def test_tools_are_offered_in_the_anthropic_shape(tools):
-    (order_status,) = [t for t in tools.schemas() if t["name"] == "get_order_status"]
+def test_tools_are_offered_in_the_anthropic_shape(order_tools):
+    schemas = order_tools.schemas()
+
+    (order_status,) = [t for t in schemas if t["name"] == "get_order_status"]
 
     assert order_status["description"] == "Status of one order."
     assert order_status["input_schema"]["properties"]["order_id"]["type"] == "string"
@@ -53,46 +55,50 @@ def test_tools_are_offered_in_the_anthropic_shape(tools):
     assert set(order_status) == {"name", "description", "input_schema"}
 
 
-def test_call_returns_the_tool_result(tools):
-    call = tools.call("get_order_status", {"order_id": "ORD-1"})
+def test_call_returns_the_tool_result(order_tools):
+    call = order_tools.call("get_order_status", {"order_id": "ORD-1"})
 
     assert call.result == {"found": True, "order_id": "ORD-1", "status": "in_transit"}
     assert call.error is None
 
 
-def test_unknown_order_is_data_not_an_error(tools):
-    call = tools.call("get_order_status", {"order_id": "ORD-404"})
+def test_unknown_order_is_data_not_an_error(order_tools):
+    call = order_tools.call("get_order_status", {"order_id": "ORD-404"})
 
     assert call.result == {"found": False, "order_id": "ORD-404"}
 
 
-def test_a_result_that_is_no_object_is_wrapped(tools):
-    assert tools.call("count_orders", {"customer_id": "1001"}).result == {"result": 2}
+def test_a_result_that_is_no_object_is_wrapped(order_tools):
+    call = order_tools.call("count_orders", {"customer_id": "1001"})
+
+    assert call.result == {"result": 2}
 
 
-def test_a_raising_tool_comes_back_as_error(tools):
-    call = tools.call("get_order_status", {"order_id": "ORD-500"})
+def test_a_raising_tool_comes_back_as_error(order_tools):
+    call = order_tools.call("get_order_status", {"order_id": "ORD-500"})
 
     assert call.result is None
     assert "order database down" in call.error
 
 
-def test_invalid_arguments_come_back_as_error(tools):
-    assert tools.call("get_order_status", {}).error is not None
+def test_invalid_arguments_come_back_as_error(order_tools):
+    assert order_tools.call("get_order_status", {}).error is not None
 
 
-def test_unknown_tool_is_an_error_without_asking_the_server(tools):
-    call = tools.call("delete_everything", {})
+def test_unknown_tool_is_an_error_without_asking_the_server(order_tools):
+    call = order_tools.call("delete_everything", {})
 
     assert call.error == "Unknown tool: delete_everything"
 
 
-def test_a_tool_that_answers_too_late_is_an_error(tools):
-    call = tools.call("slow_lookup", {})
+def test_a_tool_that_answers_too_late_is_an_error(order_tools):
+    call = order_tools.call("slow_lookup", {})
 
     assert "Timed out" in call.error
     # The session survives a timeout: the next call works.
-    assert tools.call("get_order_status", {"order_id": "ORD-1"}).result is not None
+    assert (
+        order_tools.call("get_order_status", {"order_id": "ORD-1"}).result is not None
+    )
 
 
 def test_a_server_that_does_not_start_names_the_problem():

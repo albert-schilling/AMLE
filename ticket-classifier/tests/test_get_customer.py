@@ -1,5 +1,7 @@
 import logging
 
+import pytest
+
 from ticket_classifier.nodes import node_get_customer
 
 
@@ -24,10 +26,18 @@ def test_unknown_customer_is_logged(customers_file, make_ticket, caplog):
     ]
 
 
-def test_malformed_customer_record_is_logged(customers_file, make_ticket, caplog):
-    customers_file.write_text('{"1001": {"id": "1001"}}')
+@pytest.mark.parametrize("problem", ["malformed record", "unreadable file"])
+def test_unreadable_customer_data_is_logged(
+    customers_file, make_ticket, caplog, problem
+):
+    if problem == "malformed record":
+        customers_file.write_text('{"1001": {"id": "1001"}}')
+    else:
+        customers_file.unlink()
 
     update = node_get_customer({"ticket": make_ticket(customer_id="1001")})
 
     assert update == {"customer": None}
-    assert any(record.levelno == logging.ERROR for record in caplog.records)
+    assert ("Cannot read customer 1001", logging.ERROR) in [
+        (r.getMessage(), r.levelno) for r in caplog.records
+    ]

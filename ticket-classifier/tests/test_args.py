@@ -2,13 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from ticket_classifier.cli.args import (
-    KbEvalArgs,
-    KbIndexArgs,
-    ResumeArgs,
-    RunArgs,
-    parse_args,
-)
+from ticket_classifier.cli.args import KbIndexArgs, ResumeArgs, RunArgs, parse_args
 
 
 def test_run_with_tickets_file():
@@ -40,31 +34,16 @@ def test_kb_index():
     assert parse_args(["kb-index"]) == KbIndexArgs()
 
 
-def test_kb_eval_compares_every_size_with_every_overlap_by_default():
-    args = parse_args(["kb-eval"])
-
-    assert len(args.chunk_settings) == 9
-    assert (30, 20) in args.chunk_settings
-
-
 def test_kb_eval_skips_overlaps_not_smaller_than_the_size():
     args = parse_args(["kb-eval", "--sizes", "10", "20", "--overlaps", "0", "10"])
 
-    assert args == KbEvalArgs(
-        sizes=[10, 20], overlaps=[0, 10], thresholds=[0.5, 0.55, 0.6, 0.65, 0.7]
-    )
     assert args.chunk_settings == [(10, 0), (20, 0), (20, 10)]
 
 
 def test_kb_eval_takes_thresholds():
-    assert parse_args(["kb-eval", "--thresholds", "0.6", "-0.1"]).thresholds == [
-        0.6,
-        -0.1,
-    ]
+    args = parse_args(["kb-eval", "--thresholds", "0.6", "-0.1"])
 
-
-def test_resume_note_defaults_to_empty():
-    assert parse_args(["resume", "T-1", "--approve"]).answer["note"] == ""
+    assert args.thresholds == [0.6, -0.1]
 
 
 @pytest.mark.parametrize(
@@ -81,6 +60,8 @@ def test_resume_note_defaults_to_empty():
         ["kb-eval", "--sizes", "10", "--overlaps", "10"],  # nothing left to compare
     ],
 )
-def test_invalid_arguments_exit(argv):
-    with pytest.raises(SystemExit):
+def test_invalid_arguments_exit_with_code_2(argv):
+    with pytest.raises(SystemExit) as raised:
         parse_args(argv)
+
+    assert raised.value.code == 2

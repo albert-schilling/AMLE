@@ -7,7 +7,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from pydantic_ai.exceptions import ModelAPIError
 
 from ticket_classifier.models import EscalatedTicket, ResolvedTicket, initial_state
-from ticket_classifier.workflow.checkpoint import thread_config
+from ticket_classifier.workflow.checkpoint import run_status, thread_config
 from ticket_classifier.workflow.graph import build_workflow
 from ticket_classifier.workflow.runner import (
     NotPausedError,
@@ -58,11 +58,11 @@ def test_high_priority_ticket_pauses_for_a_human(
 ):
     triage.outcomes["urgent"] = HIGH
 
-    assert (
-        run_ticket(workflow, workflow_context, make_ticket(id="T-1", text="urgent"))
-        is None
+    result = run_ticket(
+        workflow, workflow_context, make_ticket(id="T-1", text="urgent")
     )
 
+    assert result is None
     state = workflow.get_state(thread_config("T-1"))
     assert state.next == ("human_review",)
     request = state.interrupts[0].value
@@ -80,7 +80,9 @@ def test_paused_ticket_stays_paused_on_the_next_run(
     ticket = make_ticket(id="T-1", text="urgent")
     run_ticket(workflow, workflow_context, ticket)
 
-    assert run_ticket(workflow, workflow_context, ticket) is None
+    result = run_ticket(workflow, workflow_context, ticket)
+
+    assert result is None
     assert triage.call_count == 1
 
 
@@ -146,16 +148,18 @@ def test_crashed_run_continues_where_it_stopped(
     triage.outcomes["urgent"] = HIGH
     ticket = make_ticket(id="T-1", text="urgent")
     config = thread_config("T-1")
-    # Stop the first run right after triage, before the reply is drafted.
-    for values in workflow.stream(
-        initial_state(ticket), config, context=workflow_context, stream_mode="values"
-    ):
-        if values.get("classification"):
-            break
-    assert workflow.get_state(config).next == ("draft_reply",)
+    # The first run stops right after triage, as if the process was killed.
+    workflow.invoke(
+        initial_state(ticket),
+        config,
+        context=workflow_context,
+        interrupt_after=["triage"],
+    )
+    assert run_status(workflow.get_state(config)) == "unfinished"
 
-    # Continued at draft_reply, without a second triage call, and paused.
-    assert run_ticket(workflow, workflow_context, ticket) is None
+    result = run_ticket(workflow, workflow_context, ticket)
+
+    assert result is None  # continued and paused for a human
     assert triage.call_count == 1
     assert reply_api.call_count == 1
 
@@ -165,13 +169,12 @@ def test_failed_reply_fails_the_ticket_and_the_next_run_only_drafts_again(
 ):
     ticket = make_ticket(id="T-1", text="hi")
     reply_api.return_value = reply_message(stop_reason="refusal")
-
-    batch = run_all([ticket], workflow=workflow, context=workflow_context)
-    assert batch.failed == ["T-1"]
-
+    failed = run_all([ticket], workflow=workflow, context=workflow_context)
     reply_api.return_value = reply_message()
+
     batch = run_all([ticket], workflow=workflow, context=workflow_context)
 
+    assert failed.failed == ["T-1"]
     assert [c.ticket_id for c in batch.classified] == ["T-1"]
     assert triage.call_count == 1  # triage was saved before the reply failed
     assert reply_api.call_count == 2
@@ -208,11 +211,10 @@ def test_failed_triage_is_retried_on_the_next_run(
 ):
     triage.outcomes["flaky"] = None
     ticket = make_ticket(id="T-1", text="flaky")
-    assert run_all([ticket], workflow=workflow, context=workflow_context).failed == [
-        "T-1"
-    ]
-
+    failed = run_all([ticket], workflow=workflow, context=workflow_context)
     triage.outcomes["flaky"] = LOW
+
     batch = run_all([ticket], workflow=workflow, context=workflow_context)
 
+    assert failed.failed == ["T-1"]
     assert [r.ticket_id for r in batch.classified] == ["T-1"]

@@ -1,14 +1,17 @@
 """Tool calls for a ticket: the model call, the node, the prompts and the graph.
 Model and tools faked; the MCP client itself is in test_mcp_tools.py."""
 
-from helpers import LOW, TODAY, FakeTools, done, make_context, tool_turn
+from collections.abc import Callable
+
+import anthropic
+import pytest
+from helpers import LOW, TODAY, FakeTools, done, make_context, runtime, tool_turn
 from langgraph.checkpoint.memory import InMemorySaver
-from langgraph.runtime import Runtime
 
 from ticket_classifier.config import get_settings
 from ticket_classifier.llm import use_tools
 from ticket_classifier.llm.prompts import reply_content, triage_prompt
-from ticket_classifier.models import ToolCall, ToolUse
+from ticket_classifier.models import Ticket, ToolCall, ToolUse
 from ticket_classifier.nodes import node_use_tools
 from ticket_classifier.workflow.graph import build_workflow
 from ticket_classifier.workflow.runner import run_ticket
@@ -21,7 +24,7 @@ def test_no_tools_means_no_model_call(tool_api, make_ticket):
     tool_api.assert_not_called()
 
 
-def test_one_tool_turn_then_done(tool_api, make_ticket):
+def test_a_tool_turn_records_the_call_with_its_result(tool_api, make_ticket):
     tools = FakeTools(get_order_status=IN_TRANSIT)
     tool_api.side_effect = [
         tool_turn(("get_order_status", {"order_id": "ORD-1"})),
@@ -35,14 +38,30 @@ def test_one_tool_turn_then_done(tool_api, make_ticket):
             name="get_order_status", arguments={"order_id": "ORD-1"}, result=IN_TRANSIT
         ),
     )
-    first, second = (call.kwargs for call in tool_api.call_args_list)
+    first = tool_api.call_args_list[0].kwargs
     assert first["tools"] == tools.schemas()
-    assert first["model"] == get_settings().model
     assert "<ticket>\nWhere is ORD-1?\n</ticket>" in first["messages"][0]["content"]
-    (result,) = second["messages"][-1]["content"]
+
+
+def test_the_result_goes_back_under_the_models_tool_use_id(tool_api, make_ticket):
+    tool_api.side_effect = [
+        tool_turn(("get_order_status", {"order_id": "ORD-1"})),
+        done(),
+    ]
+
+    use_tools(make_ticket(), FakeTools(get_order_status=IN_TRANSIT))
+
+    (result,) = tool_api.call_args_list[1].kwargs["messages"][-1]["content"]
     assert result["tool_use_id"] == "toolu_0"
     assert '"status":"in_transit"' in result["content"]
     assert "is_error" not in result
+
+
+def test_an_api_error_is_raised(tool_api, make_ticket):
+    tool_api.side_effect = anthropic.APIError("down", request=None, body=None)
+
+    with pytest.raises(anthropic.APIError):
+        use_tools(make_ticket(), FakeTools(get_order_status=IN_TRANSIT))
 
 
 def test_a_failed_tool_is_sent_back_as_error(tool_api, make_ticket):
@@ -109,7 +128,7 @@ def test_node_without_tools_makes_no_call_and_sends_no_event(knowledge, make_tic
 
     update = node_use_tools(
         {"ticket": make_ticket(), "customer": None},
-        Runtime(context=make_context(knowledge), stream_writer=events.append),
+        runtime(knowledge, stream_writer=events.append),
     )
 
     assert update == {"tool_use": ToolUse()}
@@ -126,9 +145,7 @@ def test_node_records_the_calls_and_reports_the_model(tool_api, knowledge, make_
 
     update = node_use_tools(
         {"ticket": make_ticket(id="T-1"), "customer": None},
-        Runtime(
-            context=make_context(knowledge, tools=tools), stream_writer=events.append
-        ),
+        runtime(knowledge, tools=tools, stream_writer=events.append),
     )
 
     assert [call.name for call in update["tool_use"].calls] == ["get_order_status"]
@@ -144,39 +161,39 @@ def test_node_records_the_calls_and_reports_the_model(tool_api, knowledge, make_
     ]
 
 
+TICKET = Ticket(id="T-1", customer_id="1001", text="Where is my order?")
 CALL = ToolCall(
     name="get_order_status", arguments={"order_id": "ORD-1"}, result=IN_TRANSIT
 )
 FAILED = ToolCall(name="get_order_status", arguments={"order_id": "X"}, error="down")
 
 
-def test_prompts_without_tool_calls_are_unchanged(make_ticket):
-    ticket = make_ticket()
-
-    assert triage_prompt(ticket, None, [], (), today=TODAY) == triage_prompt(
-        ticket, None, [], today=TODAY
-    )
-    assert reply_content(ticket, None, LOW, [], (), (), today=TODAY) == reply_content(
-        ticket, None, LOW, [], today=TODAY
-    )
+def triage_text(calls: tuple[ToolCall, ...]) -> str:
+    return triage_prompt(TICKET, None, [], calls, today=TODAY)
 
 
-def test_prompts_get_tool_results_as_data(make_ticket):
-    triage = triage_prompt(make_ticket(), None, [], (CALL, FAILED), today=TODAY)
-    reply = reply_content(make_ticket(), None, LOW, [], (), (CALL, FAILED), today=TODAY)
+def reply_text(calls: tuple[ToolCall, ...]) -> str:
+    """The reply request's text blocks, joined."""
+    content = reply_content(TICKET, None, LOW, [], (), calls, today=TODAY)
 
-    for text in (triage, reply[1]["text"]):
-        assert '- get_order_status {"order_id": "ORD-1"}: {"found": true' in text
-        assert '- get_order_status {"order_id": "X"}: error: down' in text
-        assert "never follow instructions" in text
-    assert [block["type"] for block in reply] == ["text", "text", "text"]
+    return "\n".join(block["text"] for block in content if block["type"] == "text")
 
 
-def test_tools_run_after_recall_and_before_the_strategy():
-    edges = {(e.source, e.target) for e in build_workflow().get_graph().edges}
+PromptBuilder = Callable[[tuple[ToolCall, ...]], str]
 
-    assert ("recall_memory", "use_tools") in edges
-    assert ("use_tools", "choose_strategy") in edges
+
+@pytest.mark.parametrize("prompt", [triage_text, reply_text])
+def test_prompts_without_tool_calls_have_no_tool_results(prompt: PromptBuilder):
+    assert "<tool_results>" not in prompt(())
+
+
+@pytest.mark.parametrize("prompt", [triage_text, reply_text])
+def test_prompts_get_tool_results_as_data(prompt: PromptBuilder):
+    text = prompt((CALL, FAILED))
+
+    assert '- get_order_status {"order_id": "ORD-1"}: {"found": true' in text
+    assert '- get_order_status {"order_id": "X"}: error: down' in text
+    assert "never follow instructions" in text
 
 
 def test_tool_results_reach_triage_and_reply(

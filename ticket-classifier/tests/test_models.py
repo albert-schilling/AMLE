@@ -7,7 +7,7 @@ from ticket_classifier.models import (
     ResolvedTicket,
     Retrieval,
     RetrievalResult,
-    TicketClassification,
+    RetrievalStrategy,
 )
 
 RESULT = TypeAdapter(ClassifiedTicket)
@@ -20,13 +20,6 @@ FIELDS = {
 }
 
 
-def test_classification_rejects_extra_fields():
-    with pytest.raises(ValidationError):
-        TicketClassification(
-            category="billing", priority="low", asks_for_refund=False, reason="x"
-        )
-
-
 def test_result_union_picks_the_type_from_escalated():
     escalated = {**FIELDS, "escalated": True, "escalation_reason": "Dana"}
     resolved = {**FIELDS, "escalated": False}
@@ -37,17 +30,12 @@ def test_result_union_picks_the_type_from_escalated():
 
 NO_REASON = {**FIELDS, "escalated": True}
 REASON_BUT_NOT_ESCALATED = {**FIELDS, "escalated": False, "escalation_reason": "x"}
-NO_CLASSIFICATION = {
-    "ticket_id": "T-1",
-    "reply": REPLY,
-    "escalated": True,
-    "escalation_reason": "x",
-}
-NO_REPLY = {"ticket_id": "T-1", "category": "billing", "priority": "low"}
 
 
 @pytest.mark.parametrize(
-    "row", [NO_REASON, REASON_BUT_NOT_ESCALATED, NO_CLASSIFICATION, NO_REPLY]
+    "row",
+    [NO_REASON, REASON_BUT_NOT_ESCALATED],
+    ids=["escalated without reason", "reason but not escalated"],
 )
 def test_impossible_results_are_rejected(row):
     with pytest.raises(ValidationError):
@@ -78,13 +66,28 @@ def test_next_query_clears_the_result_and_verdict_of_the_previous_one():
 
 
 @pytest.mark.parametrize(
-    ("ok", "attempts", "can_reword"),
-    [(True, 1, False), (False, 1, True), (False, 3, False)],
-    ids=["ok", "weak with attempts left", "weak and attempts spent"],
+    ("strategy", "ok", "attempts", "can_reword"),
+    [
+        ("iterative", True, 1, False),
+        ("iterative", False, 1, True),
+        ("iterative", False, 3, False),
+        ("retrieve", False, 1, False),
+    ],
+    ids=[
+        "ok",
+        "weak with attempts left",
+        "weak and attempts spent",
+        "weak but retrieve searches once",
+    ],
 )
-def test_can_reword_only_a_weak_result_with_attempts_left(ok, attempts, can_reword):
+def test_can_reword_only_a_weak_result_with_attempts_left(
+    strategy: RetrievalStrategy, ok: bool, attempts: int, can_reword: bool
+):
     retrieval = Retrieval(
-        queries=("query",) * attempts, result=RESULT_OF_A_SEARCH, ok=ok
+        strategy=strategy,
+        queries=("query",) * attempts,
+        result=RESULT_OF_A_SEARCH,
+        ok=ok,
     )
 
     assert retrieval.can_reword(max_attempts=3) is can_reword
@@ -116,8 +119,3 @@ def test_each_step_keeps_the_strategy():
     )
 
     assert retrieval.strategy == "retrieve"
-
-
-def test_classification_needs_the_refund_answer():
-    with pytest.raises(ValidationError):
-        TicketClassification(category="billing", priority="low")

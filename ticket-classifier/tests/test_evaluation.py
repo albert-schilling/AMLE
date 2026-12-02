@@ -9,6 +9,7 @@ from ticket_classifier.knowledge.documents import load_documents
 from ticket_classifier.knowledge.evaluation import (
     ChunkSettingResult,
     SearchQuality,
+    ThresholdResult,
     answer_rank,
     answers,
     compare_chunk_settings,
@@ -17,6 +18,7 @@ from ticket_classifier.knowledge.evaluation import (
     measure,
     normalize,
     results_table,
+    thresholds_table,
 )
 from ticket_classifier.knowledge.store import KnowledgeBase, create_schema
 from ticket_classifier.models import EvalQuestion, KnowledgePassage
@@ -25,20 +27,24 @@ PROJECT = Path(__file__).parent.parent
 QUESTIONS_PATH = PROJECT / "data/eval/knowledge_questions.json"
 
 
-def passage(source, text):
+def passage(source: str, text: str) -> KnowledgePassage:
     return KnowledgePassage(source=source, ordinal=0, text=text, score=0.8)
 
 
-def question(source="refunds.md", answer="within 30 days"):
+def question(
+    source: str | None = "refunds.md", answer: str | None = "within 30 days"
+) -> EvalQuestion:
     return EvalQuestion(id="Q-1", question="?", source=source, answer=answer)
 
 
-def test_every_answer_phrase_is_in_its_document_once():
+ANSWERABLE = [q for q in load_questions(QUESTIONS_PATH) if q.answerable]
+
+
+@pytest.mark.parametrize("q", ANSWERABLE, ids=[q.id for q in ANSWERABLE])
+def test_every_answer_phrase_is_in_its_document_once(q: EvalQuestion):
     docs = load_documents(PROJECT / get_settings().knowledge_base_path)
 
-    for q in load_questions(QUESTIONS_PATH):
-        if q.answerable:
-            assert normalize(docs[q.source]).count(normalize(q.answer)) == 1, q.id
+    assert normalize(docs[q.source]).count(normalize(q.answer)) == 1
 
 
 def test_question_set_has_unique_ids_and_unanswerable_questions():
@@ -95,7 +101,7 @@ def test_measure_without_answerable_questions_fails():
 
 
 def test_results_table_puts_the_best_setting_first():
-    def result(size, mrr):
+    def result(size: int, mrr: float) -> ChunkSettingResult:
         quality = SearchQuality(0.5, 1.0, mrr)
         return ChunkSettingResult(size, 0, 9, vector=quality, keyword=quality)
 
@@ -104,6 +110,17 @@ def test_results_table_puts_the_best_setting_first():
     lines = table.splitlines()
     assert lines[2].startswith("| 120 |")
     assert lines[3].startswith("| 30 |")
+
+
+def test_thresholds_table_puts_the_lowest_min_score_first():
+    def result(min_score: float) -> ThresholdResult:
+        return ThresholdResult(min_score, 1.0, 0.0, 0.5)
+
+    table = thresholds_table([result(0.7), result(0.5)])
+
+    lines = table.splitlines()
+    assert lines[2].startswith("| 0.50 |")
+    assert lines[3].startswith("| 0.70 |")
 
 
 @pytest.mark.postgres
@@ -121,26 +138,24 @@ def test_each_chunk_setting_gets_its_own_index(knowledge_db):
     assert results[0].chunk_count > results[1].chunk_count
     assert all(r.vector.hit_at_3 == 1 for r in results)
     assert all(r.keyword.hit_at_3 == 1 for r in results)
-    assert index_count(knowledge_db) == 2
-
-
-def index_count(connection):
-    return connection.execute("SELECT count(*) FROM knowledge_indexes").fetchone()[0]
+    (index_count,) = knowledge_db.execute(
+        "SELECT count(*) FROM knowledge_indexes"
+    ).fetchone()
+    assert index_count == 2
 
 
 def test_thresholds_count_kept_answers_and_questions_left_without_passages():
-    def search(query, k):
-        weak = passage("billing.md", "x").model_copy(update={"score": 0.55})
-        if query == "answerable":
-            return [weak, passage("refunds.md", "within 30 days")]  # answer at 0.8
-        return [weak]
-
+    weak = passage("billing.md", "x").model_copy(update={"score": 0.55})
+    knowledge = FakeKnowledge([weak])
+    knowledge.by_query = {
+        "answerable": [weak, passage("refunds.md", "within 30 days")]  # answer at 0.8
+    }
     questions = [
         EvalQuestion(id="Q-1", question="answerable", source="refunds.md", answer="30"),
         EvalQuestion(id="Q-2", question="other", source=None, answer=None),
     ]
 
-    low, middle, high = compare_thresholds(search, questions, [0.5, 0.6, 0.9])
+    low, middle, high = compare_thresholds(knowledge.search, questions, [0.5, 0.6, 0.9])
 
     assert (low.answer_kept, low.unanswerable_unsourced) == (1, 0)
     assert (middle.answer_kept, middle.unanswerable_unsourced) == (1, 1)

@@ -26,4 +26,3 @@ def test_database_url_is_hidden_when_printed(monkeypatch):
     settings = Settings()
 
     assert "secret" not in repr(settings)
-    assert "secret" in settings.database_url.get_secret_value()

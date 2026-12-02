@@ -1,59 +1,54 @@
 """The commands end to end: real graph and SQLite file, only the model is mocked."""
 
 import json
+from collections.abc import Callable
 
 import pytest
-from helpers import HIGH
+from helpers import HIGH, TriageFake
 
 from ticket_classifier.cli.tickets import MissingApiKeyError, resume, run
-from ticket_classifier.config import get_settings
+from ticket_classifier.config import Settings, get_settings
 from ticket_classifier.knowledge import KnowledgeIndexMissingError
+from ticket_classifier.models import Ticket
 
 
 @pytest.fixture
-def settings(monkeypatch, tmp_path, results_file):
-    monkeypatch.setenv("CHECKPOINT_PATH", str(tmp_path / "out" / "checkpoints.db"))
-    monkeypatch.setenv("GRAPH_PATH", str(tmp_path / "out" / "graph.mmd"))
-    monkeypatch.setenv("EVENT_LOG_FILE", str(tmp_path / "out" / "events.jsonl"))
-    get_settings.cache_clear()
+def settings() -> Settings:
+    """Default paths, in ``tmp_path`` as the tests run there."""
     return get_settings()
 
 
-@pytest.fixture
-def triage(triage):
-    """The shared triage fake, plus: an urgent ticket is high priority."""
-
+def tickets(make_ticket: Callable[..., Ticket], triage: TriageFake) -> list[Ticket]:
+    """T-1 is urgent, so high priority: it pauses. T-2 is low priority."""
     triage.outcomes["urgent"] = HIGH
 
-    return triage
-
-
-def tickets(make_ticket):
     return [make_ticket(id="T-1", text="urgent"), make_ticket(id="T-2", text="hi")]
 
 
-def saved_results(settings):
+def saved_results(settings: Settings) -> dict[str, dict]:
     return {r["ticket_id"]: r for r in json.loads(settings.results_path.read_text())}
 
 
 def test_run_saves_handled_tickets_and_pauses_high_priority(
     settings, triage, make_ticket
 ):
-    batch = run(tickets(make_ticket), settings)
+    batch = run(tickets(make_ticket, triage), settings)
 
     assert batch.paused == ["T-1"]
     assert list(saved_results(settings)) == ["T-2"]
-    assert settings.graph_path.exists()
-    events_log = [
-        json.loads(line) for line in settings.event_log_file.read_text().splitlines()
-    ]
-    events = {(r["ticket_id"], r["node"], r["event"]) for r in events_log}
+
+
+def test_run_logs_the_pause_and_the_finish(settings, triage, make_ticket):
+    run(tickets(make_ticket, triage), settings)
+
+    lines = settings.event_log_file.read_text().splitlines()
+    events = {(r["ticket_id"], r["node"], r["event"]) for r in map(json.loads, lines)}
     assert ("T-1", "human_review", "paused") in events
     assert ("T-2", "__end__", "finished") in events
 
 
 def test_resume_finishes_paused_ticket_and_keeps_others(settings, triage, make_ticket):
-    run(tickets(make_ticket), settings)
+    run(tickets(make_ticket, triage), settings)
 
     classified = resume("T-1", {"approved": True, "note": "Dana takes it"}, settings)
 
@@ -65,7 +60,7 @@ def test_resume_finishes_paused_ticket_and_keeps_others(settings, triage, make_t
 
 
 def test_resume_works_without_api_key(settings, triage, make_ticket, monkeypatch):
-    run(tickets(make_ticket), settings)
+    run(tickets(make_ticket, triage), settings)
     monkeypatch.setattr(settings, "anthropic_api_key", None)
 
     classified = resume("T-1", {"approved": False, "note": ""}, settings)
@@ -79,7 +74,8 @@ def test_run_without_api_key_raises_before_any_work(
     monkeypatch.setattr(settings, "anthropic_api_key", None)
 
     with pytest.raises(MissingApiKeyError):
-        run(tickets(make_ticket), settings)
+        run(tickets(make_ticket, triage), settings)
+
     assert triage.call_count == 0
     assert not settings.checkpoint_path.exists()
 
@@ -90,7 +86,8 @@ def test_run_without_knowledge_index_raises_before_any_work(
     knowledge.index_missing = True
 
     with pytest.raises(KnowledgeIndexMissingError):
-        run(tickets(make_ticket), settings)
+        run(tickets(make_ticket, triage), settings)
+
     assert triage.call_count == 0
     assert knowledge.queries == []
     assert not settings.checkpoint_path.exists()

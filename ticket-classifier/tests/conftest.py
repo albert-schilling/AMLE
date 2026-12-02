@@ -1,10 +1,13 @@
 import json
+import logging
 import os
+from collections.abc import Iterator
 
 import psycopg
 import pydantic_ai.models
 import pytest
 from helpers import (
+    ALICE,
     FakeKnowledge,
     FakeMemory,
     FakeTools,
@@ -22,23 +25,17 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from ticket_classifier.config import get_settings
 from ticket_classifier.models import Ticket
 from ticket_classifier.nodes.context import WorkflowContext
+from ticket_classifier.observability.logging_config import (
+    HANDLER_NAME,
+    QUIET_LOGGERS,
+    WARNING_LOGGERS,
+)
 from ticket_classifier.storage import customers
 
 # No test reaches a real model: a request raises instead.
 pydantic_ai.models.ALLOW_MODEL_REQUESTS = False
 
-CUSTOMERS = {
-    "1001": {
-        "id": "1001",
-        "first_name": "Alice",
-        "last_name": "Smith",
-        "email": "alice@example.com",
-        "account_age_days": 430,
-        "past_refunds_90d": 2,
-        "plan": "pro",
-        "products": ["Wendel", "Pip"],
-    }
-}
+CUSTOMERS = {ALICE.id: ALICE.model_dump(mode="json")}
 
 
 @pytest.fixture(autouse=True)
@@ -54,6 +51,27 @@ def _isolated_settings(monkeypatch, tmp_path):
     yield
     get_settings.cache_clear()
     customers.load_customers.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def _restore_logging() -> Iterator[None]:
+    """Undo ``configure_logging``, which every ``main()`` runs: close the handlers it
+    added to the root logger and put back the levels it set.
+
+    Only our handlers are removed: pytest adds and removes its own per test phase.
+    """
+    names = ["", *QUIET_LOGGERS, *WARNING_LOGGERS]  # "" is the root logger
+    levels = {name: logging.getLogger(name).level for name in names}
+
+    yield
+
+    root = logging.getLogger()
+    for handler in root.handlers[:]:
+        if handler.get_name() == HANDLER_NAME:
+            root.removeHandler(handler)
+            handler.close()
+    for name, level in levels.items():
+        logging.getLogger(name).setLevel(level)
 
 
 @pytest.fixture

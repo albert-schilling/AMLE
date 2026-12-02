@@ -4,10 +4,13 @@ from collections.abc import Sequence
 from contextlib import AbstractAsyncContextManager
 from datetime import date, timedelta
 from types import ModuleType
+from typing import NotRequired, TypedDict
 
 import numpy as np
 from anthropic.types import Message, ToolParam
+from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.runtime import Runtime
+from langgraph.types import StreamWriter
 from mcp import ClientSession
 from mcp.server.fastmcp import FastMCP
 from mcp.shared.memory import create_connected_server_and_client_session
@@ -26,6 +29,9 @@ from ticket_classifier.config import get_settings
 from ticket_classifier.knowledge import KnowledgeIndexMissingError
 from ticket_classifier.llm import ToolProvider
 from ticket_classifier.models import (
+    Customer,
+    EscalationRequest,
+    HumanAnswer,
     KnowledgePassage,
     Memory,
     Reply,
@@ -34,6 +40,7 @@ from ticket_classifier.models import (
     RetrievalStrategy,
     Ticket,
     TicketClassification,
+    TicketState,
     ToolCall,
 )
 from ticket_classifier.nodes.context import (
@@ -45,6 +52,21 @@ from ticket_classifier.nodes.context import (
 )
 from ticket_classifier.tools import NoTools
 from ticket_classifier.tools.session import Connect
+from ticket_classifier.workflow.checkpoint import thread_config
+from ticket_classifier.workflow.graph import build_workflow
+from ticket_classifier.workflow.runner import resume_ticket, run_ticket
+
+ALICE = Customer(
+    id="1001",
+    first_name="Alice",
+    last_name="Smith",
+    email="alice@example.com",
+    account_age_days=430,
+    past_refunds_90d=2,
+    plan="pro",
+    products=["Wendel", "Pip"],
+)
+"""The customer behind ``customer_id`` "1001" in the customers file of the tests."""
 
 HIGH = TicketClassification(category="billing", priority="high", asks_for_refund=False)
 LOW = TicketClassification(category="billing", priority="low", asks_for_refund=False)
@@ -59,7 +81,10 @@ class KeywordEmbedder:
     model = "fake-keyword"
     dimensions = 384
 
-    def __init__(self, keywords=("refund", "shipping", "warranty", "password")):
+    def __init__(
+        self,
+        keywords: tuple[str, ...] = ("refund", "shipping", "warranty", "password"),
+    ) -> None:
         self.keywords = keywords
         self.embedded_texts = 0
 
@@ -146,10 +171,41 @@ def make_context(
 
 
 def runtime(
-    knowledge: KnowledgeSearch, write_query: QueryWriter = echo_query
+    knowledge: KnowledgeSearch,
+    write_query: QueryWriter = echo_query,
+    memory: CustomerMemory | None = None,
+    tools: ToolProvider | None = None,
+    stream_writer: StreamWriter | None = None,
 ) -> Runtime[WorkflowContext]:
-    """The runtime a node gets inside a run, for calling it alone."""
-    return Runtime(context=make_context(knowledge, write_query))
+    """The runtime a node gets inside a run, for calling it alone. Events go to
+    ``stream_writer`` if given."""
+    context = make_context(knowledge, write_query, memory=memory, tools=tools)
+    if stream_writer is None:
+        return Runtime(context=context)
+
+    return Runtime(context=context, stream_writer=stream_writer)
+
+
+class GraphRun:
+    """Runs tickets on one graph and one context, as runs of the CLI would: a paused
+    ticket can be resumed."""
+
+    def __init__(self, context: WorkflowContext) -> None:
+        self.workflow = build_workflow(InMemorySaver())
+        self.context = context
+
+    def __call__(self, ticket: Ticket) -> TicketState | None:
+        return run_ticket(self.workflow, self.context, ticket)
+
+    def resume(self, ticket_id: str, answer: HumanAnswer) -> TicketState | None:
+        return resume_ticket(self.workflow, self.context, ticket_id, answer)
+
+    def review_request(self, ticket_id: str) -> EscalationRequest:
+        """What the paused ticket shows the reviewer."""
+        (pending,) = self.workflow.get_state(thread_config(ticket_id)).interrupts
+        request: EscalationRequest = pending.value
+
+        return request
 
 
 class ScriptedQueries:
@@ -172,10 +228,10 @@ class FakeKnowledge:
     """Fake knowledge base: the passages in ``by_query`` for a query listed there,
     else ``passages``; records the queries."""
 
-    def __init__(self, passages=(REFUND_PASSAGE,)):
+    def __init__(self, passages: Sequence[KnowledgePassage] = (REFUND_PASSAGE,)):
         self.passages = list(passages)
-        self.by_query = {}
-        self.queries = []
+        self.by_query: dict[str, list[KnowledgePassage]] = {}
+        self.queries: list[tuple[str, int]] = []  # (query, k)
         self.index_missing = False
 
     def require_index(self) -> int:
@@ -222,13 +278,23 @@ class FakeMemory:
 
 class FakeTools:
     """Fake tool provider: one answer per tool name, a result dict or an error
-    string; records the calls. A name it does not know is an error, as on a server."""
+    string; records the calls. A name it does not know is an error, as on a server.
+    ``schemas`` replaces the plain schemas it offers for its answers."""
 
-    def __init__(self, **answers: dict[str, JsonValue] | str) -> None:
+    def __init__(
+        self,
+        *,
+        schemas: list[ToolParam] | None = None,
+        **answers: dict[str, JsonValue] | str,
+    ) -> None:
         self.answers = answers
         self.calls: list[tuple[str, dict[str, JsonValue]]] = []
+        self.given_schemas = schemas
 
     def schemas(self) -> list[ToolParam]:
+        if self.given_schemas is not None:
+            return self.given_schemas
+
         return [
             {
                 "name": name,
@@ -246,7 +312,9 @@ class FakeTools:
         return ToolCall(name=name, arguments=arguments, result=answer)
 
 
-def tool_turn(*calls: tuple[str, dict], stop_reason: str = "tool_use") -> Message:
+def tool_turn(
+    *calls: tuple[str, dict[str, JsonValue]], stop_reason: str = "tool_use"
+) -> Message:
     """A model answer asking for tools: (name, input) per call, ids toolu_0, ..."""
     return Message.model_validate(
         {
@@ -284,7 +352,14 @@ REPLY_TEXT = "Thanks for reaching out, the team is looking into it."
 REPLY = Reply(text=REPLY_TEXT, citations=[])  # what reply_message() turns into
 
 
-def reply_message(*blocks: dict, stop_reason: str = "end_turn") -> Message:
+class ReplyBlock(TypedDict):
+    """A text block of a fake reply; ``cited`` holds (search result index, quote)."""
+
+    text: str
+    cited: NotRequired[list[tuple[int, str]]]
+
+
+def reply_message(*blocks: ReplyBlock, stop_reason: str = "end_turn") -> Message:
     """An API answer as ``messages.create`` returns it. A block is ``{"text": ...}``,
     optionally with ``"cited": [(search_result_index, cited_text), ...]``."""
     content = [

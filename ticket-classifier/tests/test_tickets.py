@@ -4,32 +4,39 @@ import pytest
 from helpers import REPLY, REPLY_TEXT
 from pydantic import ValidationError
 
-from ticket_classifier.models import ResolvedTicket
+from ticket_classifier.models import Category, Priority, ResolvedTicket
 from ticket_classifier.storage.tickets import load_tickets, merge_results, save_results
 
 
-def test_load_tickets(write_tickets):
-    tickets = load_tickets(write_tickets([{"id": "T-1", "text": "x"}]))
+def resolved(
+    ticket_id: str, category: Category = "other", priority: Priority = "low"
+) -> ResolvedTicket:
+    return ResolvedTicket(
+        ticket_id=ticket_id, category=category, priority=priority, reply=REPLY
+    )
+
+
+def test_tickets_load_from_the_file(write_tickets):
+    path = write_tickets([{"id": "T-1", "text": "x"}])
+
+    tickets = load_tickets(path)
+
     assert [t.id for t in tickets] == ["T-1"]
 
 
-def test_load_tickets_invalid_json(tmp_path):
+def test_a_file_without_valid_json_is_rejected(tmp_path):
     path = tmp_path / "bad.json"
     path.write_text("{not json")
+
     with pytest.raises(ValidationError):
         load_tickets(path)
 
 
-def test_save_results_creates_parent_dir(tmp_path):
+def test_saving_creates_the_folder(tmp_path):
     path = tmp_path / "nested" / "results.json"
-    save_results(
-        [
-            ResolvedTicket(
-                ticket_id="T-1", category="other", priority="low", reply=REPLY
-            )
-        ],
-        path,
-    )
+
+    save_results([resolved("T-1")], path)
+
     assert json.loads(path.read_text()) == [
         {
             "ticket_id": "T-1",
@@ -43,28 +50,11 @@ def test_save_results_creates_parent_dir(tmp_path):
     ]
 
 
-def test_merge_results_replaces_same_id_and_keeps_others(tmp_path):
+def test_merging_replaces_the_same_id_and_keeps_the_others(tmp_path):
     path = tmp_path / "results.json"
-    save_results(
-        [
-            ResolvedTicket(
-                ticket_id="T-1", category="other", priority="low", reply=REPLY
-            ),
-            ResolvedTicket(
-                ticket_id="T-2", category="other", priority="low", reply=REPLY
-            ),
-        ],
-        path,
-    )
+    save_results([resolved("T-1"), resolved("T-2")], path)
 
-    merge_results(
-        [
-            ResolvedTicket(
-                ticket_id="T-2", category="billing", priority="high", reply=REPLY
-            )
-        ],
-        path,
-    )
+    merge_results([resolved("T-2", "billing", "high")], path)
 
     saved = json.loads(path.read_text())
     assert [(r["ticket_id"], r["category"]) for r in saved] == [
@@ -73,16 +63,9 @@ def test_merge_results_replaces_same_id_and_keeps_others(tmp_path):
     ]
 
 
-def test_merge_results_without_saved_file(tmp_path):
+def test_merging_without_a_saved_file_saves_the_new_results(tmp_path):
     path = tmp_path / "results.json"
 
-    merge_results(
-        [
-            ResolvedTicket(
-                ticket_id="T-1", category="other", priority="low", reply=REPLY
-            )
-        ],
-        path,
-    )
+    merge_results([resolved("T-1")], path)
 
     assert [r["ticket_id"] for r in json.loads(path.read_text())] == ["T-1"]

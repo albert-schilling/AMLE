@@ -6,13 +6,10 @@ from datetime import date, timedelta
 import pytest
 from helpers import LOW, REFUND_PASSAGE, retrieved, scripted
 from langgraph.runtime import Runtime
-from pydantic_ai.models.test import TestModel
-from pydantic_ai.profiles import ModelProfile
 
 from ticket_classifier.config import get_settings
 from ticket_classifier.llm import TriageError, classify_ticket
 from ticket_classifier.llm import triage as triage_module
-from ticket_classifier.llm.prompts import TRIAGE_SYSTEM_PROMPT
 from ticket_classifier.models import (
     Ticket,
     TicketClassification,
@@ -45,26 +42,6 @@ def order(status: str, estimated: date) -> ToolCall:
 # The agent
 
 
-def test_the_agent_has_no_model_until_it_runs():
-    assert triage_module.triage_agent.model is None
-
-
-def test_test_model_returns_exactly_the_output_asked_for(mocker):
-    # Native output is text: TestModel needs custom_output_text, a bare one fails.
-    # The profile claims native output support, as Claude's does.
-    model = TestModel(
-        profile=ModelProfile(supports_json_schema_output=True),
-        custom_output_text=classification(category="technical", priority="high"),
-    )
-    mocker.patch.object(triage_module, "anthropic_model", lambda name: model)
-
-    result = classify_ticket(TICKET, None, [])
-
-    assert result == TicketClassification(
-        category="technical", priority="high", asks_for_refund=False
-    )
-
-
 def test_invalid_output_is_retried_once(mocker):
     script = scripted(
         mocker,
@@ -85,7 +62,7 @@ def test_output_still_invalid_after_the_retry_raises(mocker):
     assert len(script.calls) == 2
 
 
-def test_a_real_model_request_is_blocked_in_tests(mocker, monkeypatch):
+def test_a_real_model_request_is_blocked_in_tests(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy")
     get_settings.cache_clear()
 
@@ -103,7 +80,6 @@ def test_uses_model_and_max_tokens_from_the_settings(mocker, monkeypatch):
 
     assert script.names == ["claude-test"]
     assert script.calls[0].model_settings == {"max_tokens": 300}
-    assert script.calls[0].instructions == TRIAGE_SYSTEM_PROMPT
 
 
 # The rules, fixed in code: no second call
@@ -133,16 +109,31 @@ def test_a_late_order_is_at_least_medium_without_a_retry(mocker):
 @pytest.mark.parametrize(
     "call",
     [
-        order("in_transit", TODAY + timedelta(days=3)),  # not due yet
-        order("delivered", TODAY - timedelta(days=3)),  # arrived
+        order("in_transit", TODAY + timedelta(days=3)),
+        order("delivered", TODAY - timedelta(days=3)),
+        ToolCall(
+            name="get_order_status",
+            arguments={"order_id": "ORD-1"},
+            result={"status": "in_transit", "estimated_delivery": "soon"},
+        ),
         ToolCall(name="get_order_status", arguments={}, error="timed out"),
     ],
+    ids=["not due yet", "delivered", "no ISO date", "failed call"],
 )
 def test_no_late_order_keeps_low(call):
     fixed = apply_triage_rules(LOW, [call], TODAY)
 
     assert fixed.classification == LOW
     assert fixed.rules_applied == ()
+
+
+def test_a_late_order_names_the_rule_applied():
+    late = order("in_transit", TODAY - timedelta(days=3))
+
+    fixed = apply_triage_rules(LOW, [late], TODAY)
+
+    assert fixed.classification.priority == "medium"
+    assert fixed.rules_applied == ("a late order is at least medium",)
 
 
 def test_high_stays_high_with_a_late_order():

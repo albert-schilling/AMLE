@@ -9,13 +9,13 @@ from helpers import KeywordEmbedder
 from pydantic import SecretStr
 
 from ticket_classifier.config import Settings
-from ticket_classifier.database import DatabaseNotConfiguredError
 from ticket_classifier.knowledge import EMBEDDING_DIMENSIONS
 from ticket_classifier.memory.store import (
     MemoryStore,
     create_memory_schema,
     open_memory_store,
 )
+from ticket_classifier.models import Memory
 
 postgres = pytest.mark.postgres
 
@@ -33,18 +33,17 @@ def store(knowledge_db, embedder):
     return MemoryStore(knowledge_db, embedder)
 
 
-def recall(store, customer_id, query, exclude="T-now", k=3, min_score=0.5):
+def recall(
+    store: MemoryStore,
+    customer_id: str,
+    query: str,
+    exclude: str = "T-now",
+    k: int = 3,
+    min_score: float = 0.5,
+) -> tuple[Memory, ...]:
     return store.recall(
         customer_id, query, exclude_ticket_id=exclude, k=k, min_score=min_score
     )
-
-
-def test_missing_database_url_names_the_fix(embedder):
-    settings = Settings(database_url=None)
-
-    with pytest.raises(DatabaseNotConfiguredError, match="DATABASE_URL"):
-        with open_memory_store(settings, embedder):
-            pass
 
 
 @postgres

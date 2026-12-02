@@ -1,21 +1,19 @@
 from types import SimpleNamespace
 
 import pytest
+from helpers import ALICE, HIGH, REFUND_PASSAGE, WEAK_PASSAGE, retrieved
 
-from ticket_classifier.models import (
-    Citation,
-    KnowledgePassage,
-    Reply,
-    Retrieval,
-    RetrievalResult,
-    Ticket,
-    TicketClassification,
-)
+from ticket_classifier.models import Citation, Reply, Ticket
 from ticket_classifier.workflow.checkpoint import (
     CHECKPOINT_SERDE,
     open_checkpointer,
     run_status,
     thread_config,
+)
+
+CITED_REPLY = Reply(
+    text="Refunds take 5 business days. [1]",
+    citations=[Citation(source="refunds.md", ordinal=1, quotes=["5 business days"])],
 )
 
 
@@ -36,8 +34,9 @@ def test_open_checkpointer_creates_the_file(tmp_path):
         ((), ("triage",), {"ticket": 1}, "unfinished"),
         ((), (), {"ticket": 1}, "finished"),
     ],
+    ids=["nothing saved", "waits for a human", "stopped midway", "reached the end"],
 )
-def test_run_status(interrupts, next_nodes, values, status):
+def test_saved_thread_gets_its_status(interrupts, next_nodes, values, status):
     saved = SimpleNamespace(interrupts=interrupts, next=next_nodes, values=values)
 
     assert run_status(saved) == status
@@ -48,17 +47,10 @@ def test_escalation_request_with_models_survives_the_serializer():
         "question": "?",
         "answer_format": {"approved": "bool", "note": "str"},
         "ticket": Ticket(id="T-1", text="x"),
-        "customer": None,
-        "classification": TicketClassification(
-            category="billing", priority="high", asks_for_refund=False
-        ),
-        "policies": [
-            KnowledgePassage(source="refunds.md", ordinal=1, text="5 days", score=0.9)
-        ],
-        "reply": Reply(
-            text="Refunds take 5 days. [1]",
-            citations=[Citation(source="refunds.md", ordinal=1, quotes=["5 days"])],
-        ),
+        "customer": ALICE,
+        "classification": HIGH,
+        "policies": [REFUND_PASSAGE],
+        "reply": CITED_REPLY,
     }
 
     assert (
@@ -68,22 +60,10 @@ def test_escalation_request_with_models_survives_the_serializer():
 
 def test_search_and_reply_survive_the_serializer():
     """Equal only if the tuples load back as tuples, not as lists."""
-    result = RetrievalResult(
-        passages=(
-            KnowledgePassage(source="refunds.md", ordinal=1, text="5 days", score=0.9),
-        ),
-        weak=(
-            KnowledgePassage(source="shipping.md", ordinal=2, text="2 days", score=0.3),
-        ),
-        min_score=0.5,
-    )
     state = {
         "ticket": Ticket(id="T-1", text="x"),
-        "retrieval": Retrieval(queries=("refund",), result=result, ok=True),
-        "reply": Reply(
-            text="Refunds take 5 days. [1]",
-            citations=[Citation(source="refunds.md", ordinal=1, quotes=["5 days"])],
-        ),
+        "retrieval": retrieved(REFUND_PASSAGE, weak=[WEAK_PASSAGE], queries=["refund"]),
+        "reply": CITED_REPLY,
     }
 
     assert CHECKPOINT_SERDE.loads_typed(CHECKPOINT_SERDE.dumps_typed(state)) == state

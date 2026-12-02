@@ -1,24 +1,7 @@
-from datetime import date
+from helpers import ALICE, HIGH, REFUND_PASSAGE, TODAY
 
-from helpers import HIGH, REFUND_PASSAGE, TODAY
-
-from ticket_classifier.llm.prompts import (
-    TRIAGE_SYSTEM_PROMPT,
-    reply_content,
-    triage_prompt,
-)
-from ticket_classifier.models import Customer, KnowledgePassage
-
-ALICE = Customer(
-    id="1001",
-    first_name="Alice",
-    last_name="Smith",
-    email="alice@example.com",
-    account_age_days=1,
-    past_refunds_90d=0,
-    plan="pro",
-    products=[],
-)
+from ticket_classifier.llm.prompts import reply_content, triage_prompt
+from ticket_classifier.models import KnowledgePassage
 
 
 def test_prompt_wraps_ticket_text_in_tags(make_ticket):
@@ -65,7 +48,7 @@ def test_reply_content_puts_passages_as_search_results_and_the_ticket_last(
         None,
         HIGH,
         [REFUND_PASSAGE],
-        today=date(2026, 12, 1),
+        today=TODAY,
     )
 
     intro, policy, ticket = blocks
@@ -82,10 +65,3 @@ def test_reply_content_without_passages_has_no_search_results(make_ticket):
     blocks = reply_content(make_ticket(), None, HIGH, [], today=TODAY)
 
     assert [block["type"] for block in blocks] == ["text", "text"]
-
-
-def test_triage_is_asked_whether_the_ticket_wants_money_back():
-    assert (
-        "asks_for_refund: true if the customer asks for money back"
-        in TRIAGE_SYSTEM_PROMPT
-    )

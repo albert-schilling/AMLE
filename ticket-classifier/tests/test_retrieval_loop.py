@@ -135,8 +135,7 @@ def test_weak_then_strong_search_rewords_once(run_with, knowledge, triage):
 
     assert saved["retrieval"].queries == ("so angry", "refund")
     assert saved["retrieval"].ok is True
-    triage_prompt = triage.last_prompt
-    assert REFUND_PASSAGE.text in triage_prompt  # from the second search
+    assert REFUND_PASSAGE.text in triage.last_prompt  # from the second search
 
 
 def test_always_weak_search_stops_at_the_bound(run_with, knowledge, monkeypatch):

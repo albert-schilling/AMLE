@@ -1,7 +1,8 @@
 import numpy as np
 import pytest
 from helpers import KeywordEmbedder
-from psycopg import errors
+from numpy.typing import NDArray
+from psycopg import Connection, errors
 
 from ticket_classifier.cli import kb
 from ticket_classifier.config import get_settings
@@ -18,7 +19,9 @@ from ticket_classifier.knowledge.store import (
 postgres = pytest.mark.postgres
 
 
-def add_index(connection, chunk_size=60, chunk_overlap=10):
+def add_index(
+    connection: Connection, chunk_size: int = 60, chunk_overlap: int = 10
+) -> int:
     return connection.execute(
         "INSERT INTO knowledge_indexes (model, chunk_size, chunk_overlap, corpus_hash)"
         " VALUES ('m', %s, %s, 'h') RETURNING id",
@@ -26,7 +29,9 @@ def add_index(connection, chunk_size=60, chunk_overlap=10):
     ).fetchone()[0]
 
 
-def add_chunk(connection, index_id, vector):
+def add_chunk(
+    connection: Connection, index_id: int, vector: NDArray[np.float32]
+) -> None:
     connection.execute(
         "INSERT INTO knowledge_chunks VALUES (%s, 'a.md', 0, 'text', %s)",
         (index_id, vector),
@@ -80,14 +85,19 @@ DOCS = {
 }
 
 
-def knowledge_base(connection, embedder=None, chunk_size=4, chunk_overlap=1):
+def knowledge_base(
+    connection: Connection,
+    embedder: KeywordEmbedder | None = None,
+    chunk_size: int = 4,
+    chunk_overlap: int = 1,
+) -> KnowledgeBase:
     create_schema(connection)
     return KnowledgeBase(
         connection, embedder or KeywordEmbedder(), chunk_size, chunk_overlap
     )
 
 
-def stored_chunks(connection, index_id):
+def stored_chunks(connection: Connection, index_id: int) -> list[tuple[str, int, str]]:
     return connection.execute(
         "SELECT source, ordinal, text FROM knowledge_chunks WHERE index_id = %s"
         " ORDER BY source, ordinal",
@@ -235,10 +245,9 @@ def test_search_scores_are_the_cosine_similarity(knowledge_db):
     hits = knowledge.search(query, k=3)
 
     q = embedder.embed_query(query)
-    for hit in hits:
-        c = embedder.vector(hit.text)
-        cosine = q @ c / (np.linalg.norm(q) * np.linalg.norm(c))
-        assert hit.score == pytest.approx(cosine, abs=1e-6)
+    chunks = [embedder.vector(hit.text) for hit in hits]
+    cosines = [q @ c / (np.linalg.norm(q) * np.linalg.norm(c)) for c in chunks]
+    assert [hit.score for hit in hits] == pytest.approx(cosines, abs=1e-6)
 
 
 @postgres
@@ -285,11 +294,13 @@ def test_require_index_returns_the_built_index(knowledge_db):
     assert knowledge.require_index() == result.index_id
 
 
-def test_search_rejects_k_below_one():
+@pytest.mark.parametrize("search", ["search", "keyword_search"])
+@pytest.mark.parametrize("k", [0, -1])
+def test_search_rejects_k_below_one(search: str, k: int):
     knowledge = KnowledgeBase(None, KeywordEmbedder(), chunk_size=4, chunk_overlap=1)
 
     with pytest.raises(ValueError, match="k must be positive"):
-        knowledge.search("refund", k=0)
+        getattr(knowledge, search)("refund", k=k)
 
 
 @postgres
