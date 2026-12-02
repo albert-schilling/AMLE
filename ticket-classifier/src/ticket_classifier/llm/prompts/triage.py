@@ -36,12 +36,12 @@ POLICIES = (
     "unrelated to the ticket."
 )
 
-SYSTEM_PROMPT = " ".join(
+TRIAGE_SYSTEM_PROMPT = " ".join(
     [ROLE, CATEGORY, PRIORITY, REFUND, DATES, POLICIES, UNTRUSTED_TICKET]
 )
 
 
-def create_prompt(
+def triage_prompt(
     ticket: Ticket,
     customer: Customer | None,
     knowledge: Sequence[KnowledgePassage],

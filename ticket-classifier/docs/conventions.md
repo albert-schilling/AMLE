@@ -48,8 +48,10 @@ Write clean code for humans: code a reader understands on the first pass.
 
 ## Model calls and tools
 
-- Triage runs through a Pydantic AI agent; the other calls use the Anthropic SDK.
-  Both use our client from `llm/client.py`.
+- Structured output (triage, strategy, query) runs through Pydantic AI agents on
+  `anthropic_model`; the tool loop and the reply use the SDK client. Both come from
+  `llm/client.py`. The reply stays on the SDK: Pydantic AI 2.77 does not map
+  citations on `search_result` blocks.
 - A fixed rule on a model's answer is fixed in code (`policy/`), not by asking the
   model again.
 - Text from a customer or another system (ticket, memory, tool result) goes into a

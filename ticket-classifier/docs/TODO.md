@@ -74,11 +74,6 @@ items are removed; git keeps the history.
   as T-5004.
 - #24 **Prompt:** no examples of the expected output; no test with real
   prompt-injection attempts (`test_prompts.py` only checks that the ticket is tagged).
-- #47 **Two ways to call Claude.** Triage runs on Pydantic AI, the rest on the SDK.
-  Move the strategy and query calls (structured output, like triage) to Pydantic AI
-  agents with fake models in tests. Keep the tool loop (hooks, refund guard) and the
-  reply on the SDK for now; first check in the docs whether Pydantic AI passes
-  Claude's citations on `search_result` blocks.
 
 ## Observability (from the W8D5 review)
 
@@ -124,7 +119,7 @@ items are done, so references keep working.
   cheaper query model, 9 measure the router, 10 cite tool results, 12 one call less, 13
   list recent orders, 20 does recall help, 21 history for triage and reviewer, 29 custom
   service name, 32 traceparent test, 42 one query for two questions, 43 refund outcomes
-  in results, 44 approver role, 47 one way to call Claude.
+  in results, 44 approver role.
 - **Low** (later, or only with a new need): 5 read drafts again, 11 several servers, 17
   review queue or UI, 18 several questions per pause, 36 attribute naming, 38 customers
   from a database, 39 Postgres checkpointer, 40 visualise imports.
@@ -136,7 +131,7 @@ items are done, so references keep working.
   9 measure the router, 10 cite tool results, 11 several servers, 12 one call less, 20
   does recall help, 21 history for triage and reviewer, 27 ticket error rate, 29 custom
   service name, 32 traceparent test, 42 one query for two questions, 43 refund outcomes
-  in results, 47 one way to call Claude.
+  in results.
 - **Large** (many files, new data or a design decision first): 13 list recent orders, 15
   team assignment, 17 review queue or UI, 18 several questions per pause, 19 memory
   retention, 23 triage evals, 24 prompt examples and injection tests, 36 attribute

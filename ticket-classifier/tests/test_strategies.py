@@ -1,59 +1,45 @@
-"""The strategy call; the Anthropic client is mocked."""
+"""The strategy call: a Pydantic AI agent on a scripted fake model."""
 
 import pytest
-from pydantic import ValidationError
+from helpers import scripted
 
 from ticket_classifier.config import get_settings
+from ticket_classifier.llm import strategies
 from ticket_classifier.llm.prompts import STRATEGY_SYSTEM_PROMPT
 from ticket_classifier.llm.strategies import choose_strategy
-from ticket_classifier.models import StrategyChoice
+
+RETRIEVE = '{"strategy": "retrieve"}'
 
 
-@pytest.fixture
-def parse(mocker):
-    """The mocked ``messages.parse``; answers ``retrieve``."""
-    client = mocker.patch("ticket_classifier.llm.strategies.get_client").return_value
-    client.messages.parse.return_value = mocker.Mock(
-        parsed_output=StrategyChoice(strategy="retrieve"), stop_reason="end_turn"
-    )
-    return client.messages.parse
+def test_returns_the_model_s_strategy(mocker, make_ticket):
+    script = scripted(mocker, strategies, RETRIEVE)
 
-
-def test_returns_the_model_s_strategy(parse, make_ticket):
     strategy = choose_strategy(make_ticket(text="How long do refunds take?"))
 
     assert strategy == "retrieve"
-    kwargs = parse.call_args.kwargs
-    assert kwargs["system"] == STRATEGY_SYSTEM_PROMPT
-    assert kwargs["output_format"] is StrategyChoice
-    assert kwargs["messages"][0]["content"].endswith(
-        "<ticket>\nHow long do refunds take?\n</ticket>"
-    )
+    assert script.calls[0].instructions == STRATEGY_SYSTEM_PROMPT
+    assert script.prompts[0].endswith("<ticket>\nHow long do refunds take?\n</ticket>")
 
 
-def test_uses_strategy_model_and_max_tokens(parse, make_ticket, monkeypatch):
+def test_uses_strategy_model_and_max_tokens(mocker, make_ticket, monkeypatch):
+    script = scripted(mocker, strategies, RETRIEVE, RETRIEVE)
     monkeypatch.setenv("MODEL", "main-model")
     choose_strategy(make_ticket())
+
     monkeypatch.setenv("STRATEGY_MODEL", "strategy-model")
     monkeypatch.setenv("STRATEGY_MAX_TOKENS", "20")
     get_settings.cache_clear()
     choose_strategy(make_ticket())
 
-    first, second = parse.call_args_list
-    assert first.kwargs["model"] == "main-model"
-    assert second.kwargs["model"] == "strategy-model"
-    assert second.kwargs["max_tokens"] == 20
+    assert script.names == ["main-model", "strategy-model"]
+    assert script.calls[1].model_settings == {"max_tokens": 20}
 
 
-def test_no_answer_falls_back_to_iterative(parse, make_ticket, mocker):
-    parse.return_value = mocker.Mock(parsed_output=None, stop_reason="refusal")
-
-    assert choose_strategy(make_ticket()) == "iterative"
-
-
-def test_invalid_output_falls_back_to_iterative(parse, make_ticket):
-    with pytest.raises(ValidationError) as caught:
-        StrategyChoice.model_validate_json('{"strategy": "guess"}')
-    parse.side_effect = caught.value
+@pytest.mark.parametrize("answer", ['{"strategy": "guess"}', "not json"])
+def test_invalid_output_falls_back_to_iterative_without_a_retry(
+    mocker, make_ticket, answer
+):
+    script = scripted(mocker, strategies, answer)
 
     assert choose_strategy(make_ticket()) == "iterative"
+    assert len(script.calls) == 1

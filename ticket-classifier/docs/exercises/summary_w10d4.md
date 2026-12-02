@@ -8,20 +8,23 @@ Tests drive it with fake models; no test can reach a real model. Plan:
 ## What changed
 
 - **Agent** (`llm/triage.py`): `Agent(output_type=NativeOutput(TicketClassification),
-  deps_type=TriageDeps, system_prompt=SYSTEM_PROMPT, retries=1)`, no model bound:
+  deps_type=TriageDeps, instructions=TRIAGE_SYSTEM_PROMPT, retries=1)`, no model bound:
   the import needs no API key. `classify_ticket` keeps its signature; the node and
   graph are unchanged.
-- **Model per call** (`triage_model`): `AnthropicModel(settings.model)` on
-  `new_async_client()`, the async twin of our client with the same metadata-only
-  telemetry. New per call, as an async client belongs to its event loop.
+- **Model per call** (`anthropic_model(name)` in `llm/client.py`): an
+  `AnthropicModel` on a new async client with our metadata-only telemetry. New per
+  call, as an async client belongs to its event loop.
+- **Strategy and query calls too** (TODO #47): Pydantic AI agents with
+  `retries=0`, as their fallbacks are safe. The tool loop and the reply stay on the
+  SDK: Pydantic AI 2.77 does not map citations on `search_result` blocks.
 - **Rules fixed in code** (`policy/triage.py`, run by the agent's output validator):
   a ticket that asks for money back is `billing`; a late order (status
   `processing` or `in_transit`, estimated delivery before today) is at least
   `medium`. No second model call; a log line names the rule that changed the
   answer.
 - **Errors:** invalid output twice, a refusal or `max_tokens`
-  (`UnexpectedModelBehavior`) and API errors (`ModelAPIError`) become
-  `TriageError`: the ticket fails, the next run retries it.
+  (`UnexpectedModelBehavior`) become `TriageError`. API errors from either library
+  are in `llm.API_ERRORS`; the runner fails the ticket, the next run retries it.
 - **Quiet:** Pydantic AI's spans are off (its default), its banner too.
 - **Dependency:** `pydantic-ai-slim[anthropic]>=2.27,<3` (2.77.0). Version 0.3.0.
 
@@ -73,6 +76,4 @@ when the model misses them; tests cannot reach a real model.
 
 ## Open questions
 
-- If Pydantic AI stays, should the query and strategy calls (also structured
-  output) move to it, so there is one way?
 - Team assignment (TODO #15): a table in `policy/` after triage.

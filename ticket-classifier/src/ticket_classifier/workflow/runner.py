@@ -3,11 +3,10 @@
 from dataclasses import dataclass, field
 from typing import cast
 
-from anthropic import APIError
 from langgraph.graph import END
 from langgraph.types import Command, StateSnapshot
 
-from ..llm import ReplyError, TriageError
+from ..llm import API_ERRORS, ReplyError, TriageError
 from ..models import (
     ClassifiedTicket,
     Escalated,
@@ -55,7 +54,7 @@ def run_all(
         with ticket_span(ticket.id, "run", thread_id=thread_id(ticket.id)):
             try:
                 result = run_ticket(workflow, context, ticket)
-            except (APIError, TriageError, ReplyError) as error:
+            except (*API_ERRORS, TriageError, ReplyError) as error:
                 batch.failed.append(ticket.id)
                 safe_log.error("Ticket %s failed: %s", ticket.id, type(error).__name__)
                 logger.error("Ticket %s error detail: %s", ticket.id, error)

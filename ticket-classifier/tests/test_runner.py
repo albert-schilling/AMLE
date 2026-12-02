@@ -4,6 +4,7 @@ import anthropic
 import pytest
 from helpers import HIGH, LOW, REFUND_PASSAGE, REPLY, reply_message
 from langgraph.checkpoint.memory import InMemorySaver
+from pydantic_ai.exceptions import ModelAPIError
 
 from ticket_classifier.models import EscalatedTicket, ResolvedTicket, initial_state
 from ticket_classifier.workflow.checkpoint import thread_config
@@ -184,6 +185,7 @@ def test_run_all_sorts_tickets_into_classified_paused_and_failed(
             "urgent": HIGH,
             "refused": None,
             "api down": anthropic.APIError("down", request=None, body=None),
+            "model api down": ModelAPIError(model_name="claude", message="down"),
         }
     )
     tickets = [
@@ -191,13 +193,14 @@ def test_run_all_sorts_tickets_into_classified_paused_and_failed(
         make_ticket(id="T-2", text="urgent"),
         make_ticket(id="T-3", text="refused"),
         make_ticket(id="T-4", text="api down"),
+        make_ticket(id="T-5", text="model api down"),
     ]
 
     batch = run_all(tickets, workflow=workflow, context=workflow_context)
 
     assert [r.ticket_id for r in batch.classified] == ["T-1"]
     assert batch.paused == ["T-2"]
-    assert batch.failed == ["T-3", "T-4"]
+    assert batch.failed == ["T-3", "T-4", "T-5"]
 
 
 def test_failed_triage_is_retried_on_the_next_run(

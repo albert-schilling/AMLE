@@ -1,23 +1,18 @@
 """The triage call: a Pydantic AI agent driven by fake models. No key, no network:
 ``conftest.py`` sets ``ALLOW_MODEL_REQUESTS = False``."""
 
-from collections.abc import Sequence
 from datetime import date, timedelta
 
 import pytest
-from helpers import LOW, REFUND_PASSAGE, retrieved
+from helpers import LOW, REFUND_PASSAGE, retrieved, scripted
 from langgraph.runtime import Runtime
-from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart
-from pydantic_ai.models import Model
-from pydantic_ai.models.anthropic import AnthropicModel
-from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.models.test import TestModel
 from pydantic_ai.profiles import ModelProfile
-from pytest_mock import MockerFixture
 
 from ticket_classifier.config import get_settings
 from ticket_classifier.llm import TriageError, classify_ticket
 from ticket_classifier.llm import triage as triage_module
+from ticket_classifier.llm.prompts import TRIAGE_SYSTEM_PROMPT
 from ticket_classifier.models import (
     Ticket,
     TicketClassification,
@@ -32,30 +27,6 @@ from ticket_classifier.workflow.graph import build_workflow
 
 TICKET = Ticket(id="T-1", text="My card was charged twice")
 TODAY = date.today()
-
-
-def native_test_model(**kwargs: str) -> TestModel:
-    """A ``TestModel`` that, like Claude, supports native structured output."""
-    return TestModel(profile=ModelProfile(supports_json_schema_output=True), **kwargs)
-
-
-def classify(
-    model: Model, mocker: MockerFixture, tool_calls: Sequence[ToolCall] = ()
-) -> TicketClassification:
-    """The triage call with ``model`` in place of the real one."""
-    mocker.patch.object(triage_module, "triage_model", lambda: model)
-    return classify_ticket(TICKET, None, [], tool_calls)
-
-
-def answers(*texts: str) -> tuple[FunctionModel, list[int]]:
-    """A model that answers with these texts in turn; records how often it ran."""
-    calls: list[int] = []
-
-    def respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        calls.append(1)
-        return ModelResponse(parts=[TextPart(texts[len(calls) - 1])])
-
-    return FunctionModel(respond), calls
 
 
 def classification(**fields: str | bool) -> str:
@@ -80,11 +51,14 @@ def test_the_agent_has_no_model_until_it_runs():
 
 def test_test_model_returns_exactly_the_output_asked_for(mocker):
     # Native output is text: TestModel needs custom_output_text, a bare one fails.
-    model = native_test_model(
-        custom_output_text=classification(category="technical", priority="high")
+    # The profile claims native output support, as Claude's does.
+    model = TestModel(
+        profile=ModelProfile(supports_json_schema_output=True),
+        custom_output_text=classification(category="technical", priority="high"),
     )
+    mocker.patch.object(triage_module, "anthropic_model", lambda name: model)
 
-    result = classify(model, mocker)
+    result = classify_ticket(TICKET, None, [])
 
     assert result == TicketClassification(
         category="technical", priority="high", asks_for_refund=False
@@ -92,20 +66,23 @@ def test_test_model_returns_exactly_the_output_asked_for(mocker):
 
 
 def test_invalid_output_is_retried_once(mocker):
-    model, calls = answers(
-        '{"category": "billing", "priority": "urgent!!"}', classification()
+    script = scripted(
+        mocker,
+        triage_module,
+        '{"category": "billing", "priority": "urgent!!"}',
+        classification(),
     )
 
-    assert classify(model, mocker) == LOW
-    assert len(calls) == 2
+    assert classify_ticket(TICKET, None, []) == LOW
+    assert len(script.calls) == 2
 
 
 def test_output_still_invalid_after_the_retry_raises(mocker):
-    model, calls = answers("no json", "still no json")
+    script = scripted(mocker, triage_module, "no json", "still no json")
 
     with pytest.raises(TriageError, match="No valid classification for ticket T-1"):
-        classify(model, mocker)
-    assert len(calls) == 2
+        classify_ticket(TICKET, None, [])
+    assert len(script.calls) == 2
 
 
 def test_a_real_model_request_is_blocked_in_tests(mocker, monkeypatch):
@@ -116,34 +93,41 @@ def test_a_real_model_request_is_blocked_in_tests(mocker, monkeypatch):
         classify_ticket(TICKET, None, [])
 
 
-def test_the_real_model_comes_from_the_settings(monkeypatch):
+def test_uses_model_and_max_tokens_from_the_settings(mocker, monkeypatch):
     monkeypatch.setenv("MODEL", "claude-test")
+    monkeypatch.setenv("MAX_TOKENS", "300")
     get_settings.cache_clear()
+    script = scripted(mocker, triage_module, classification())
 
-    model = triage_module.triage_model()
+    classify_ticket(TICKET, None, [])
 
-    assert isinstance(model, AnthropicModel)
-    assert model.model_name == "claude-test"
+    assert script.names == ["claude-test"]
+    assert script.calls[0].model_settings == {"max_tokens": 300}
+    assert script.calls[0].instructions == TRIAGE_SYSTEM_PROMPT
 
 
 # The rules, fixed in code: no second call
 
 
 def test_money_back_is_billing_without_a_retry(mocker):
-    model, calls = answers(classification(category="technical", asks_for_refund=True))
+    script = scripted(
+        mocker,
+        triage_module,
+        classification(category="technical", asks_for_refund=True),
+    )
 
-    result = classify(model, mocker)
+    result = classify_ticket(TICKET, None, [])
 
     assert (result.category, result.asks_for_refund) == ("billing", True)
-    assert len(calls) == 1
+    assert len(script.calls) == 1
 
 
 def test_a_late_order_is_at_least_medium_without_a_retry(mocker):
-    model, calls = answers(classification(priority="low"))
+    script = scripted(mocker, triage_module, classification(priority="low"))
     late = order("in_transit", TODAY - timedelta(days=3))
 
-    assert classify(model, mocker, [late]).priority == "medium"
-    assert len(calls) == 1
+    assert classify_ticket(TICKET, None, [], [late]).priority == "medium"
+    assert len(script.calls) == 1
 
 
 @pytest.mark.parametrize(

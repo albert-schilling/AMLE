@@ -197,7 +197,7 @@ def triage(
     see ``TriageFake``.
     """
     fake = TriageFake()
-    mocker.patch("ticket_classifier.llm.triage.triage_model", fake.model)
+    mocker.patch("ticket_classifier.llm.triage.anthropic_model", fake.model)
     return fake
 
 

@@ -7,7 +7,7 @@ from langgraph.runtime import Runtime
 
 from ticket_classifier.config import get_settings
 from ticket_classifier.llm import use_tools
-from ticket_classifier.llm.prompts import create_prompt, reply_content
+from ticket_classifier.llm.prompts import reply_content, triage_prompt
 from ticket_classifier.models import ToolCall, ToolUse
 from ticket_classifier.nodes import node_use_tools
 from ticket_classifier.workflow.graph import build_workflow
@@ -153,7 +153,7 @@ FAILED = ToolCall(name="get_order_status", arguments={"order_id": "X"}, error="d
 def test_prompts_without_tool_calls_are_unchanged(make_ticket):
     ticket = make_ticket()
 
-    assert create_prompt(ticket, None, [], (), today=TODAY) == create_prompt(
+    assert triage_prompt(ticket, None, [], (), today=TODAY) == triage_prompt(
         ticket, None, [], today=TODAY
     )
     assert reply_content(ticket, None, LOW, [], (), (), today=TODAY) == reply_content(
@@ -162,7 +162,7 @@ def test_prompts_without_tool_calls_are_unchanged(make_ticket):
 
 
 def test_prompts_get_tool_results_as_data(make_ticket):
-    triage = create_prompt(make_ticket(), None, [], (CALL, FAILED), today=TODAY)
+    triage = triage_prompt(make_ticket(), None, [], (CALL, FAILED), today=TODAY)
     reply = reply_content(make_ticket(), None, LOW, [], (), (CALL, FAILED), today=TODAY)
 
     for text in (triage, reply[1]["text"]):

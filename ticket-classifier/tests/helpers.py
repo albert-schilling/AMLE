@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 from contextlib import AbstractAsyncContextManager
 from datetime import date, timedelta
+from types import ModuleType
 
 import numpy as np
 from anthropic.types import Message, ToolParam
@@ -19,6 +20,7 @@ from pydantic_ai.messages import (
     UserPromptPart,
 )
 from pydantic_ai.models.function import AgentInfo, FunctionModel
+from pytest_mock import MockerFixture
 
 from ticket_classifier.config import get_settings
 from ticket_classifier.knowledge import KnowledgeIndexMissingError
@@ -345,7 +347,7 @@ class TriageFake:
         self.call_count = 0
         self.last_prompt = ""
 
-    def model(self) -> FunctionModel:
+    def model(self, name: str) -> FunctionModel:
         return FunctionModel(self.respond)
 
     def respond(self, messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
@@ -362,6 +364,37 @@ class TriageFake:
             outcome = outcome.model_dump_json()
 
         return ModelResponse(parts=[TextPart(outcome)])
+
+
+class ScriptedModel:
+    """A fake model that gives ``answers`` in turn, one per call. Keeps what each
+    call got: the model name, the prompt and the ``AgentInfo`` (instructions,
+    settings)."""
+
+    def __init__(self, *answers: str) -> None:
+        self.answers = answers
+        self.names: list[str] = []
+        self.prompts: list[str] = []
+        self.calls: list[AgentInfo] = []
+
+    def model(self, name: str) -> FunctionModel:
+        self.names.append(name)
+        return FunctionModel(self.respond)
+
+    def respond(self, messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        self.calls.append(info)
+        self.prompts.append(user_prompt(messages))
+
+        return ModelResponse(parts=[TextPart(self.answers[len(self.calls) - 1])])
+
+
+def scripted(mocker: MockerFixture, module: ModuleType, *answers: str) -> ScriptedModel:
+    """Run the model call in ``module`` on a model that gives these answers."""
+
+    script = ScriptedModel(*answers)
+    mocker.patch.object(module, "anthropic_model", script.model)
+
+    return script
 
 
 def user_prompt(messages: list[ModelMessage]) -> str:
