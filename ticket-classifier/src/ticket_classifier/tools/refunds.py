@@ -10,7 +10,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from ..config import get_settings
-from ..models import Block, Customer, RefundRequest
+from ..models import Block, Customer, RefundOrder, RefundRequest
 from ..policy import refund_approval
 from .hooks import HookedTools, Hooks, PreHook, Tools, audit_hook
 
@@ -49,7 +49,7 @@ class PaidOrder(BaseModel):
 def refund_guard(
     customer: Customer | None,
     look_up_order: OrderLookup,
-    approved: Sequence[RefundRequest] = (),
+    approved: Sequence[RefundOrder] = (),
 ) -> PreHook:
     """A pre-hook for one ticket. Other tools pass untouched.
 
@@ -134,7 +134,7 @@ def guarded_tools(
     tools: Tools,
     customer: Customer | None,
     record: Callable[[dict[str, Any]], None],
-    approved: Sequence[RefundRequest] = (),
+    approved: Sequence[RefundOrder] = (),
 ) -> HookedTools:
     """The tools for one ticket: refunds guarded, every call recorded. Without
     ``REFUNDS_ENABLED``, ``issue_refund`` is hidden."""

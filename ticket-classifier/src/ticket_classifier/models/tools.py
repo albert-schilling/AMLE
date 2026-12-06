@@ -9,16 +9,30 @@ Approver = Literal["support_lead", "billing_manager"]
 """Who may approve a refund; ``policy/refunds.py`` decides which one."""
 
 
-class RefundRequest(BaseModel):
-    """A refund the model asked for, checked against the order, waiting for a
-    person."""
+class RefundOrder(BaseModel):
+    """A refund of an amount on an order: what a person approves and the order
+    server pays."""
 
     model_config = ConfigDict(frozen=True, use_attribute_docstrings=True)
 
     order_id: str
 
     amount: float
-    """Euros, as the model asked; never more than ``amount_paid``."""
+    """Euros."""
+
+    def matches(self, order_id: str, amount: float) -> bool:
+        """The same refund: same order, same amount to the cent."""
+        return self.order_id == order_id and round(self.amount, 2) == round(amount, 2)
+
+    def request_id(self, ticket_id: str) -> str:
+        """The id the order server pays at most once: this ticket, this order, this
+        amount. A retry of the ticket gets the same id; another ticket does not."""
+        return f"{ticket_id}:{self.order_id}:{self.amount:.2f}"
+
+
+class RefundRequest(RefundOrder):
+    """A refund the model asked for, checked against the order, waiting for a
+    person. ``amount`` is never more than what is left of ``amount_paid``."""
 
     amount_paid: float
     """What the customer paid for the order, from the order system."""
@@ -32,14 +46,9 @@ class RefundRequest(BaseModel):
     reason: str
     """The policy rule that chose the approver, for the reviewer."""
 
-    def matches(self, order_id: str, amount: float) -> bool:
-        """The same refund: same order, same amount to the cent."""
-        return self.order_id == order_id and round(self.amount, 2) == round(amount, 2)
-
-    def request_id(self, ticket_id: str) -> str:
-        """The id the order server pays at most once: this ticket, this order, this
-        amount. A retry of the ticket gets the same id; another ticket does not."""
-        return f"{ticket_id}:{self.order_id}:{self.amount:.2f}"
+    def order(self) -> RefundOrder:
+        """The refund itself, without what the reviewer needed to decide."""
+        return RefundOrder(order_id=self.order_id, amount=self.amount)
 
 
 class Block(BaseModel):

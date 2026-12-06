@@ -6,6 +6,7 @@ from ..models import (
     EscalationRequest,
     HumanAnswer,
     NotEscalated,
+    RefundOrder,
     TicketState,
     TicketUpdate,
 )
@@ -22,11 +23,17 @@ def escalation_request(state: TicketState) -> EscalationRequest:
 
     question = "Should a human take over this ticket?"
     answer_format = {"approved": "bool", "note": "str"}
+    asks_for_refund = state["classification"].asks_for_refund
     if refunds:
         question += " Should the refunds be issued?"
         answer_format["refund_approved"] = "bool"
-    elif state["classification"].asks_for_refund:
-        question += " The customer asks for money back; no refund was requested."
+    elif asks_for_refund:
+        question += (
+            " The customer asks for money back; no refund was requested. Enter one"
+            " to issue it."
+        )
+    if refunds or asks_for_refund:
+        answer_format["refund"] = "{order_id: str, amount: float}, optional"
 
     return {
         "question": question,
@@ -47,12 +54,12 @@ def node_human_review(state: TicketState) -> TicketUpdate:
     answer: HumanAnswer = interrupt(escalation_request(state))
 
     ticket_id = state["ticket"].id
-    refunds_approved = answer.get("refund_approved", False)
+    to_issue = refunds_to_issue(state, answer)
     safe_log.info(
-        "Ticket %s human answer: approved=%s, refunds approved=%s",
+        "Ticket %s human answer: approved=%s, refunds to issue=%d",
         ticket_id,
         answer["approved"],
-        refunds_approved,
+        len(to_issue),
     )
     logger.info("Ticket %s human note: %r", ticket_id, answer["note"])
 
@@ -61,4 +68,28 @@ def node_human_review(state: TicketState) -> TicketUpdate:
         reason = answer["note"] or "A reviewer took over"
         escalation = Escalated(escalation_reason=reason)
 
-    return {"escalation": escalation, "refunds_approved": refunds_approved}
+    return {"escalation": escalation, "refunds_to_issue": to_issue}
+
+
+def refunds_to_issue(
+    state: TicketState, answer: HumanAnswer
+) -> tuple[RefundOrder, ...]:
+    """The requested refunds if approved, plus the one the reviewer entered; each
+    refund once. The guard checks them all again before anything is paid."""
+
+    orders: list[RefundOrder] = []
+    if answer.get("refund_approved", False):
+        orders += [request.order() for request in state["tool_use"].refund_requests]
+
+    entered = answer.get("refund")
+    if entered is not None:
+        orders.append(
+            RefundOrder(order_id=entered["order_id"], amount=entered["amount"])
+        )
+
+    unique: list[RefundOrder] = []
+    for order in orders:
+        if not any(known.matches(order.order_id, order.amount) for known in unique):
+            unique.append(order)
+
+    return tuple(unique)

@@ -186,7 +186,7 @@ sequenceDiagram
     S-->>G: customer 1001, paid 89.90, refunded 0
     G-->>U: blocked: waits for a support lead (RefundRequest)
     Note over U,R: the ticket pauses, whatever its priority
-    R->>I: refund_approved
+    R->>I: refund_approved (or a refund the reviewer enters)
     I->>G: issue_refund {ORD-1042, 20, request id T-1:ORD-1042:20.00}, approved
     G->>S: get_order_status, then issue_refund
     S-->>I: refunded (same request id again: skipped)
@@ -195,7 +195,9 @@ sequenceDiagram
 A ticket that asks for money back (triage's `asks_for_refund`) goes to review
 even when the tool model did not call `issue_refund`: the model skips requests it
 doubts, and the request must still reach a person. The review then says no refund
-was requested.
+was requested, and the reviewer can enter one (order and amount). It goes to
+`issue_refunds` with the approved ones and passes the same guard: an order that is
+not the customer's, or more than is left, is refused there.
 
 The guard refuses outright, with nothing to approve: no known customer, an order
 that is not this customer's, an amount above what is left of the amount paid. The
@@ -205,6 +207,8 @@ a request id (ticket, order, amount) that the model never sees: the server pays
 each request id at most once, so a retry is skipped, but another ticket's refund of
 the same amount is paid if enough is left. The audit post-hook records every call,
 blocked ones too, as a custom event (console and log file).
+`tests/test_composition.py` proves the whole path offline, with the real order
+server and its ledger; see [decisions.md](decisions.md).
 
 ### Our own server
 

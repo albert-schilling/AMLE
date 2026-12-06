@@ -13,7 +13,8 @@ START → get_customer → recall_memory → use_tools → choose_strategy ─ d
 
 Diagrams of the workflow, the search, the customer memory, the tool calls and a
 ticket's run:
-[docs/workflow.md](docs/workflow.md).
+[docs/workflow.md](docs/workflow.md). Which pattern solves which problem, and where
+it lives: [docs/decisions.md](docs/decisions.md).
 
 - `get_customer` reads the customer from `CUSTOMERS_PATH` (if the ticket has an id).
 - `recall_memory` recalls the customer's earlier tickets that fit this one (see
@@ -99,10 +100,13 @@ uv run ticket-classifier resume T-3 --decline --note "Bot can answer"
 make approve TICKET=T-3 NOTE="Dana takes it"   # same, via make
 make decline TICKET=T-3 NOTE="Bot can answer"
 make decline TICKET=T-3 REFUND=1               # no takeover, but issue the refunds
+make decline TICKET=T-3 REFUND_ORDER=ORD-1043 REFUND_AMOUNT=649   # enter a refund
 ```
 
 `--approve-refund` (`REFUND=1`) issues the refunds the ticket waits for; without
-it, none is paid. It is independent of `--approve` and `--decline`.
+it, none is paid. `--refund ORDER_ID AMOUNT` (`REFUND_ORDER`, `REFUND_AMOUNT`)
+issues a refund the reviewer enters, e.g. when the model requested none. Both are
+independent of `--approve` and `--decline`, and both pass the same guard.
 
 A resume needs only the ticket id (the saved run has the ticket), finishes only that
 ticket, makes no model call (the reply is drafted before the pause), writes the
@@ -112,8 +116,8 @@ the note as reason, `--decline` gives `escalated: false`. Paused tickets are not
 
 A second `run` does not classify finished tickets again: it reuses their saved result
 (no model call) and continues crashed runs where they stopped. To classify everything
-again, run `make reset` (deletes saved runs, event log and results; paused tickets
-are lost; customer memories stay).
+again, run `make reset` (deletes saved runs, event log, results and the refund ledger of
+the order server stand-in; paused tickets are lost; customer memories stay).
 
 While a run works, nodes emit progress events (e.g. `calling model`), logged as
 `[custom]` lines. `LOG_LEVEL=DEBUG` also logs every state update.
@@ -263,7 +267,9 @@ record it. The audit post-hook logs every call with its outcome, blocked ones to
   shows the approver; `resume` does not check who answers.
 - A ticket that asks for money back goes to review even if no refund was requested:
   triage sets `asks_for_refund`, and the router sends it to a person. The tool model
-  skips requests it doubts; this keeps them from reaching nobody.
+  skips requests it doubts; this keeps them from reaching nobody. The reviewer can
+  then enter the refund (`--refund ORDER_ID AMOUNT`); the guard checks it like a
+  requested one before anything is paid.
 - The order server pays each request id at most once (again: `skipped`) and never
   more than is left of the amount paid. `issue_refunds` sends the id (ticket, order,
   amount); the model is not offered it. So a retry is not paid twice, but another
@@ -363,10 +369,11 @@ Outside the package: `services/order_status_server.py`, the stand-in order serve
 
 ```sh
 make unit-test       # pytest, no API calls (Pydantic AI requests blocked), no database
+                     # tests/test_composition.py: one ticket through every real piece
 make test            # all tests: unit, PostgreSQL, embedding model (needs make db-up)
 make test-db         # tests against PostgreSQL (database knowledge_test)
 make test-embedding  # the one test with the real embedding model
-make reset           # delete saved runs, trace and results
+make reset           # delete saved runs, event log, results and refund ledger
 make lint            # ruff and mypy (strict, src only)
 make format
 ```

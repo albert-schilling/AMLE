@@ -1,19 +1,14 @@
 """Refunds: the guard, the order server's ledger, and the graph. No model call, no
 subprocess: the server runs in memory, the model is scripted."""
 
-import importlib.util
-import sqlite3
-from datetime import timedelta
-from pathlib import Path
-
 import pytest
 from anthropic.types import Message
 from helpers import (
     ALICE,
+    ORDERS,
     FakeTools,
     GraphRun,
     done,
-    in_memory_connect,
     make_context,
     tool_turn,
 )
@@ -25,15 +20,6 @@ from ticket_classifier.models import Block, Customer, RefundRequest, ToolCall
 from ticket_classifier.nodes.issue_refunds import refund_outcome
 from ticket_classifier.tools import guarded_tools, refund_guard
 from ticket_classifier.tools.hooks import PreHook
-from ticket_classifier.tools.session import open_session
-
-SERVER_PATH = Path(__file__).parent.parent / "services" / "order_status_server.py"
-
-ORDERS = {
-    "ORD-1": {"customer_id": "1001", "amount_paid": 50.0, "status": "delivered"},
-    "ORD-2": {"customer_id": "1001", "amount_paid": 900.0, "status": "delivered"},
-    "ORD-9": {"customer_id": "2002", "amount_paid": 50.0, "status": "delivered"},
-}
 
 
 def look_up(order_id: str, refunded: float = 0.0) -> dict[str, JsonValue]:
@@ -65,12 +51,6 @@ def refund(
 def model_asks(*refunds: dict[str, JsonValue]) -> list[Message]:
     """The model's turns: these refunds in one turn, then done."""
     return [tool_turn(*(("issue_refund", arguments) for arguments in refunds)), done()]
-
-
-@pytest.fixture
-def refunds_enabled(monkeypatch):
-    monkeypatch.setenv("REFUNDS_ENABLED", "true")
-    get_settings.cache_clear()
 
 
 # The guard
@@ -206,57 +186,41 @@ def test_a_blocked_call_reaches_the_model_as_an_error(
 # The order server and its ledger
 
 
-@pytest.fixture
-def server_tools():
-    """The real order server in memory, with its ledger in memory."""
-    spec = importlib.util.spec_from_file_location("order_server", SERVER_PATH)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    server = module.build_server(
-        # The in-memory server runs in the portal's thread.
-        ORDERS,
-        sqlite3.connect(":memory:", check_same_thread=False),
-    )
-    with open_session(in_memory_connect(server, timedelta(seconds=5))) as tools:
-        yield tools
+def test_the_server_returns_owner_amount_paid_and_refunded(order_server):
+    order_server.call("issue_refund", refund(amount=15.0, request_id="T-1"))
 
-
-def test_the_server_returns_owner_amount_paid_and_refunded(server_tools):
-    server_tools.call("issue_refund", refund(amount=15.0, request_id="T-1"))
-
-    result = server_tools.call("get_order_status", {"order_id": "ORD-1"}).result
+    result = order_server.call("get_order_status", {"order_id": "ORD-1"}).result
 
     assert result is not None
     assert (result["customer_id"], result["amount_paid"]) == ("1001", 50.0)
     assert result["refunded"] == 15.0
 
 
-def test_the_server_pays_once_per_request_id(server_tools):
-    first = server_tools.call("issue_refund", refund(request_id="T-1"))
-    again = server_tools.call("issue_refund", refund(request_id="T-1"))
+def test_the_server_pays_once_per_request_id(order_server):
+    first = order_server.call("issue_refund", refund(request_id="T-1"))
+    again = order_server.call("issue_refund", refund(request_id="T-1"))
     # Another ticket, the same order and amount: a second refund, if enough is left.
-    other = server_tools.call("issue_refund", refund(request_id="T-2"))
+    other = order_server.call("issue_refund", refund(request_id="T-2"))
 
     assert first.result is not None and first.result["status"] == "refunded"
     assert again.result is not None and again.result["status"] == "skipped"
     assert other.result is not None and other.result["status"] == "refunded"
 
 
-def test_the_server_needs_a_request_id(server_tools):
-    assert server_tools.call("issue_refund", refund()).error is not None
+def test_the_server_needs_a_request_id(order_server):
+    assert order_server.call("issue_refund", refund()).error is not None
 
 
-def test_the_server_refuses_more_than_is_left(server_tools):
-    server_tools.call("issue_refund", refund(amount=40.0, request_id="T-1"))
+def test_the_server_refuses_more_than_is_left(order_server):
+    order_server.call("issue_refund", refund(amount=40.0, request_id="T-1"))
 
-    call = server_tools.call("issue_refund", refund(amount=20.0, request_id="T-2"))
+    call = order_server.call("issue_refund", refund(amount=20.0, request_id="T-2"))
 
     assert call.error is not None and "more than the 10.00 left" in call.error
 
 
-def test_the_server_reports_an_unknown_order(server_tools):
-    call = server_tools.call("issue_refund", refund("ORD-404", request_id="T-1"))
+def test_the_server_reports_an_unknown_order(order_server):
+    call = order_server.call("issue_refund", refund("ORD-404", request_id="T-1"))
 
     assert call.result == {"found": False, "order_id": "ORD-404"}
 
@@ -265,24 +229,24 @@ def test_the_server_reports_an_unknown_order(server_tools):
     "arguments", [refund("ORD-1", 20.0), refund("ORD-2", 600.0)], ids=["small", "large"]
 )
 def test_a_blocked_refund_is_paid_once_approved(
-    server_tools, refunds_enabled, arguments
+    order_server, refunds_enabled, arguments
 ):
     request = guard()("issue_refund", arguments).refund
-    approved = guarded_tools(server_tools, ALICE, lambda e: None, (request,))
+    approved = guarded_tools(order_server, ALICE, lambda e: None, (request,))
 
     paid = approved.call("issue_refund", {**arguments, "request_id": "T-1"})
 
     assert paid.result is not None and paid.result["status"] == "refunded"
 
 
-def test_the_audit_records_blocked_and_paid_calls(server_tools, refunds_enabled):
+def test_the_audit_records_blocked_and_paid_calls(order_server, refunds_enabled):
     audit: list[dict] = []
-    blocked = guarded_tools(server_tools, ALICE, audit.append).call(
+    blocked = guarded_tools(order_server, ALICE, audit.append).call(
         "issue_refund", refund()
     )
     assert blocked.blocked is not None and blocked.blocked.refund is not None
     approved = guarded_tools(
-        server_tools, ALICE, audit.append, (blocked.blocked.refund,)
+        order_server, ALICE, audit.append, (blocked.blocked.refund,)
     )
 
     approved.call("issue_refund", refund(request_id="T-1"))
@@ -352,6 +316,19 @@ def test_the_same_refund_asked_twice_is_reviewed_and_paid_once(
     run.resume("T-1", APPROVE_REFUND)
 
     assert len(request["refunds"]) == 1
+    assert refund_calls(refund_tools) == [refund(request_id="T-1:ORD-1:20.00")]
+
+
+def test_a_refund_both_requested_and_entered_is_paid_once(
+    run, refund_tools, tool_api, make_ticket
+):
+    tool_api.side_effect = model_asks(refund("ORD-1", 20.0))
+    run(make_ticket(id="T-1"))
+
+    run.resume(
+        "T-1", {**APPROVE_REFUND, "refund": {"order_id": "ORD-1", "amount": 20.0}}
+    )
+
     assert refund_calls(refund_tools) == [refund(request_id="T-1:ORD-1:20.00")]
 
 

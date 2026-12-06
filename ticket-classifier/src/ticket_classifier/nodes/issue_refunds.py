@@ -22,7 +22,7 @@ def node_issue_refunds(
     ticket = state["ticket"]
 
     # The same guard as in use_tools, now told which refunds a person approved.
-    approved = state["tool_use"].refund_requests
+    approved = state["refunds_to_issue"]
     tools = guarded_tools(
         context.tools, state["customer"], runtime.stream_writer, approved
     )

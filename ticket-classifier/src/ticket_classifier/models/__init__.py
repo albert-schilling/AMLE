@@ -20,11 +20,12 @@ from .state import (
     EscalationRequest,
     HumanAnswer,
     NotEscalated,
+    RefundEntry,
     TicketState,
     TicketUpdate,
     initial_state,
 )
-from .tools import Approver, Block, RefundRequest, ToolCall, ToolUse
+from .tools import Approver, Block, RefundOrder, RefundRequest, ToolCall, ToolUse
 
 __all__ = [
     "Approver",
@@ -41,6 +42,7 @@ __all__ = [
     "EscalationRequest",
     "EvalQuestion",
     "HumanAnswer",
+    "RefundEntry",
     "KnowledgePassage",
     "Memory",
     "NotEscalated",
@@ -50,6 +52,7 @@ __all__ = [
     "Priority",
     "Product",
     "Recall",
+    "RefundOrder",
     "RefundRequest",
     "Reply",
     "ResolvedTicket",

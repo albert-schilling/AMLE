@@ -68,6 +68,13 @@ ALICE = Customer(
 )
 """The customer behind ``customer_id`` "1001" in the customers file of the tests."""
 
+ORDERS = {
+    "ORD-1": {"customer_id": "1001", "amount_paid": 50.0, "status": "delivered"},
+    "ORD-2": {"customer_id": "1001", "amount_paid": 900.0, "status": "delivered"},
+    "ORD-9": {"customer_id": "2002", "amount_paid": 50.0, "status": "delivered"},
+}
+"""The orders of the test order server: two of ALICE, one of another customer."""
+
 HIGH = TicketClassification(category="billing", priority="high", asks_for_refund=False)
 LOW = TicketClassification(category="billing", priority="low", asks_for_refund=False)
 

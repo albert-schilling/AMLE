@@ -23,8 +23,9 @@ make format          # ruff format
   money; per ticket 1 strategy call, 0 to 3 search query calls, triage and reply;
   with `MCP_SERVER_COMMAND` set, also 1 or more tool calls).
   Never run them without asking.
-- `make reset` deletes saved runs; paused tickets are lost. Customer memories stay in
-  the `knowledge` database. Ask first.
+- `make reset` deletes saved runs and the refund ledger of the order server stand-in;
+  paused tickets are lost. Customer memories stay in the `knowledge` database. Ask
+  first.
 - `make kb-index` and `make kb-eval` cost nothing (local model), but write to the
   `knowledge` database: `kb-eval` adds an index per chunk setting.
 - Never print or copy secrets: `.env` and `database/.env` hold the API key and the

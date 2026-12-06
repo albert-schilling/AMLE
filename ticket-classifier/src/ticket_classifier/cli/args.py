@@ -4,7 +4,7 @@ import argparse
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..models import HumanAnswer
+from ..models import HumanAnswer, RefundEntry
 
 
 @dataclass(frozen=True)
@@ -63,14 +63,15 @@ def parse_args(argv: list[str] | None = None) -> Args:
             case "run":
                 return RunArgs(tickets=namespace.tickets)
             case "resume":
-                return ResumeArgs(
-                    ticket_id=namespace.ticket_id,
-                    answer=HumanAnswer(
-                        approved=namespace.approved,
-                        note=namespace.note,
-                        refund_approved=namespace.approve_refund,
-                    ),
+                answer = HumanAnswer(
+                    approved=namespace.approved,
+                    note=namespace.note,
+                    refund_approved=namespace.approve_refund,
                 )
+                if namespace.refund is not None:
+                    answer["refund"] = refund_entry(*namespace.refund)
+
+                return ResumeArgs(ticket_id=namespace.ticket_id, answer=answer)
             case "kb-index":
                 return KbIndexArgs()
             case "kb-eval":
@@ -86,6 +87,16 @@ def parse_args(argv: list[str] | None = None) -> Args:
 
     # A subcommand in build_parser without a case above.
     raise AssertionError(f"unhandled command: {namespace.command}")
+
+
+def refund_entry(order_id: str, amount: str) -> RefundEntry:
+    """Raises ``ValueError`` unless the amount is a positive number of euros."""
+
+    euros = float(amount)
+    if not euros > 0:
+        raise ValueError(f"resume: --refund needs a positive amount, got {amount}")
+
+    return RefundEntry(order_id=order_id, amount=euros)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -127,6 +138,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--approve-refund",
         action="store_true",
         help="issue the refunds the ticket waits for (default: none)",
+    )
+    resume.add_argument(
+        "--refund",
+        nargs=2,
+        metavar=("ORDER_ID", "AMOUNT"),
+        help="issue this refund, e.g. one the model did not request; checked like any",
     )
 
     subcommands.add_parser(

@@ -38,7 +38,7 @@ def route_after_review(
 ) -> Literal["issue_refunds", "write_memory"]:
     """Approved refunds are issued; otherwise the ticket is done."""
 
-    if state.get("refunds_approved") and state["tool_use"].refund_requests:
+    if state.get("refunds_to_issue"):
         return ISSUE_REFUNDS
     return WRITE_MEMORY
 

@@ -93,6 +93,8 @@ Write clean code for humans: code a reader understands on the first pass.
 - Test behaviour: run the real graph and fake only the model calls, with the
   `triage` fixture from `conftest.py` (it brings the other fakes). No real model
   request can leave a test.
+- Single behaviours use fakes; `test_composition.py` runs the real pieces together
+  once (graph, order server and ledger, guard, audit). A new piece joins it.
 - A test must be able to fail when our code is wrong. No tests of constants,
   declarations, defaults or pydantic itself.
 - Never import from `conftest.py`; shared test data goes in `tests/helpers.py`.

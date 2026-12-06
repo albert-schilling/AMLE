@@ -9,7 +9,7 @@ from .knowledge import KnowledgePassage
 from .memory import Recall
 from .reply import Reply
 from .retrieval import Retrieval
-from .tools import RefundRequest, ToolCall, ToolUse
+from .tools import RefundOrder, RefundRequest, ToolCall, ToolUse
 
 
 class NotEscalated(BaseModel):
@@ -46,8 +46,9 @@ class TicketUpdate(TypedDict, total=False):
 
     escalation: Escalation
 
-    refunds_approved: bool
-    """The reviewer's answer on the refunds in ``tool_use``; missing without review."""
+    refunds_to_issue: tuple[RefundOrder, ...]
+    """What the reviewer approved: the requested refunds, the one they entered, or
+    none. Missing without review."""
 
     refunds: tuple[ToolCall, ...]
     """The approved refunds, issued after the review: paid, skipped as already
@@ -93,9 +94,19 @@ class EscalationRequest(TypedDict):
     """Refunds waiting for approval; empty if none was asked for."""
 
 
+class RefundEntry(TypedDict):
+    """A refund a reviewer enters by hand; checked like one the model asked for."""
+
+    order_id: str
+    amount: float
+
+
 class HumanAnswer(TypedDict):
     """A person's answer to a paused ticket: the return value of ``interrupt()``."""
 
     approved: bool  # True: a human takes over the ticket
     note: str
     refund_approved: NotRequired[bool]  # True: issue the refunds; missing: False
+    refund: NotRequired[
+        RefundEntry
+    ]  # a refund the reviewer enters, e.g. one not requested

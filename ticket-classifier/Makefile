@@ -16,7 +16,7 @@ help:
 	@echo "  make run     - Run the classifier script"
 	@echo "  make approve TICKET=T-1 NOTE=\"...\" - A human takes over a paused ticket"
 	@echo "  make decline TICKET=T-1 NOTE=\"...\" - No human takes over a paused ticket"
-	@echo "  make reset   - Delete saved runs, event log and results (paused tickets are lost)"
+	@echo "  make reset   - Delete saved runs, event log, results and refund ledger (paused tickets are lost)"
 	@echo "  make obs-up    - Start the local monitoring stack (Grafana: http://localhost:3000)"
 	@echo "  make obs-down  - Stop the monitoring stack (data is kept)"
 	@echo "  make obs-check - Check that all monitoring services are ready"
@@ -54,15 +54,18 @@ run:
 
 
 # Answer a paused ticket; no model call. Usage: make approve TICKET=T-1 NOTE="..."
-# REFUND=1 also issues the refunds the ticket waits for.
+# REFUND=1 also issues the refunds the ticket waits for. REFUND_ORDER=ORD-1
+# REFUND_AMOUNT=20 issues a refund the reviewer enters; the guard checks it.
 approve decline:
-	@test -n "$(TICKET)" || { echo "Usage: make $@ TICKET=<id> [NOTE=\"...\"] [REFUND=1]"; exit 2; }
-	uv run ticket-classifier resume "$(TICKET)" --$@ --note "$(NOTE)" $(if $(REFUND),--approve-refund)
+	@test -n "$(TICKET)" || { echo "Usage: make $@ TICKET=<id> [NOTE=\"...\"] [REFUND=1] [REFUND_ORDER=<id> REFUND_AMOUNT=<euros>]"; exit 2; }
+	uv run ticket-classifier resume "$(TICKET)" --$@ --note "$(NOTE)" $(if $(REFUND),--approve-refund) $(if $(REFUND_ORDER),--refund "$(REFUND_ORDER)" "$(REFUND_AMOUNT)")
 
-# Start from scratch: the next run classifies every ticket again.
+# Start from scratch: the next run classifies every ticket again. The refund ledger
+# of the order server stand-in goes too: ticket ids repeat after a reset, and a
+# kept ledger would skip their refunds as paid. Customer memories stay.
 reset:
-	@echo "WARNING: deletes saved runs; paused tickets cannot be resumed afterwards."
-	rm -f output/checkpoints.db output/events.jsonl output/results.json
+	@echo "WARNING: deletes saved runs and the refund ledger; paused tickets cannot be resumed afterwards."
+	rm -f output/checkpoints.db output/events.jsonl output/results.json output/refunds.db
 
 # Local monitoring stack, see monitoring/README.md.
 COMPOSE := docker compose -f monitoring/docker-compose.yml

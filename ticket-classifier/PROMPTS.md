@@ -14,7 +14,7 @@ Kannst du mir auf Deutsch kurz und knapp zusammenfassen, um was es in [ASSIGNMEN
 
 ## Implement without Detours
 
-Please implement [ASSIGNMENT], but without any detours. Only do what makes sense for the long run, no detours. Create a summary file when you are done. Update existing documentation, create new if sensible. Add diagrams and visualizations.
+Please implement [ASSIGNMENT], but without any detours. Only do what makes sense for the long run, no detours. Create a very short summary file when you are done. Update existing documentation, create new if sensible. Add diagrams and visualizations.
 
 ## Architecture and Code Structure Review
 

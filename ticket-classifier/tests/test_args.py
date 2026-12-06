@@ -30,6 +30,21 @@ def test_resume_can_approve_the_refunds():
     assert args.answer == {"approved": False, "note": "", "refund_approved": True}
 
 
+def test_resume_takes_a_refund_the_reviewer_enters():
+    args = parse_args(["resume", "T-1", "--decline", "--refund", "ORD-1", "20.5"])
+
+    assert isinstance(args, ResumeArgs)
+    assert args.answer["refund"] == {"order_id": "ORD-1", "amount": 20.5}
+
+
+@pytest.mark.parametrize("amount", ["0", "-5", "twenty"])
+def test_resume_rejects_a_refund_without_a_positive_amount(amount, capsys):
+    with pytest.raises(SystemExit) as exit:
+        parse_args(["resume", "T-1", "--decline", "--refund", "ORD-1", amount])
+
+    assert exit.value.code == 2
+
+
 def test_kb_index():
     assert parse_args(["kb-index"]) == KbIndexArgs()
 

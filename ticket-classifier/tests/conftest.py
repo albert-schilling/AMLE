@@ -1,13 +1,18 @@
+import importlib.util
 import json
 import logging
 import os
+import sqlite3
 from collections.abc import Iterator
+from datetime import timedelta
+from pathlib import Path
 
 import psycopg
 import pydantic_ai.models
 import pytest
 from helpers import (
     ALICE,
+    ORDERS,
     FakeKnowledge,
     FakeMemory,
     FakeTools,
@@ -15,6 +20,7 @@ from helpers import (
     TriageFake,
     always,
     echo_query,
+    in_memory_connect,
     reply_message,
 )
 from opentelemetry import trace
@@ -31,9 +37,13 @@ from ticket_classifier.observability.logging_config import (
     WARNING_LOGGERS,
 )
 from ticket_classifier.storage import customers
+from ticket_classifier.tools.mcp_tools import McpTools
+from ticket_classifier.tools.session import open_session
 
 # No test reaches a real model: a request raises instead.
 pydantic_ai.models.ALLOW_MODEL_REQUESTS = False
+
+ORDER_SERVER_PATH = Path(__file__).parent.parent / "services" / "order_status_server.py"
 
 CUSTOMERS = {ALICE.id: ALICE.model_dump(mode="json")}
 
@@ -248,3 +258,25 @@ def knowledge_db():
     with psycopg.connect(url) as connection:
         yield connection
         connection.rollback()
+
+
+@pytest.fixture
+def refunds_enabled(monkeypatch):
+    """``issue_refund`` is offered to the model."""
+    monkeypatch.setenv("REFUNDS_ENABLED", "true")
+    get_settings.cache_clear()
+
+
+@pytest.fixture
+def order_server() -> Iterator[McpTools]:
+    """The real order server in memory, with ``ORDERS`` and its ledger in memory."""
+    spec = importlib.util.spec_from_file_location("order_server", ORDER_SERVER_PATH)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    # The in-memory server runs in the portal's thread.
+    ledger = sqlite3.connect(":memory:", check_same_thread=False)
+    server = module.build_server(ORDERS, ledger)
+
+    with open_session(in_memory_connect(server, timedelta(seconds=5))) as tools:
+        yield tools
