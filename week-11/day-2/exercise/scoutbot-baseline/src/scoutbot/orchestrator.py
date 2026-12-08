@@ -87,6 +87,10 @@ class TeamState(TypedDict, total=False):
     `finding` is the hand-off *inside* a worker subgraph: the `investigate` node writes what it learned, the
     `respond` node reads it and composes the answer. `plan` is used only by the supervisor variant; the
     orchestrator path ignores it.
+
+    `answers` is the supervisor's record of every worker's answer, one `{"specialty", "answer"}` per step.
+    `answer` is last-write-wins, so a plan with two steps would otherwise keep only the second answer. Like
+    `transcript`, only the supervisor writes it, never a worker.
     """
 
     ticket_id: str
@@ -99,6 +103,7 @@ class TeamState(TypedDict, total=False):
     finding: dict
     transcript: Annotated[list, operator.add]
     answer: str
+    answers: Annotated[list, operator.add]
 
 
 class WorkerState(TypedDict, total=False):
@@ -410,6 +415,7 @@ def initial_state(ticket_id: str, ticket_text: str, customer_id: str, refund_amo
         "finding": {},
         "transcript": [],
         "answer": "",
+        "answers": [],
     }
 
 
@@ -423,15 +429,25 @@ def supervisor_node(state: TeamState) -> Command:
     over; the supervisor consults workers *in turn* and each reports back here, so a ticket can visit several
     specialists. It steers with `Command(goto=..., update=...)` rather than a conditional edge - the node
     itself decides the next hop, which is why a supervisor graph needs no `add_conditional_edges`.
+
+    When a worker reports back, the supervisor records its answer in `answers` (`specialty` says who just
+    ran). Names that are not a specialty are dropped, so a bad plan cannot send the run to a missing node.
     """
-    plan = list(state.get("plan") or [])
+    update: dict = {}
+    last = state.get("specialty")
+    if last in SPECIALTIES:
+        update["answers"] = [{"specialty": last, "answer": state.get("answer") or ""}]
+    plan = [step for step in (state.get("plan") or []) if step in SPECIALTIES]
     if plan:
         nxt, rest = plan[0], plan[1:]
-        return Command(goto=nxt, update={"plan": rest, "transcript": [f"supervisor->{nxt}"]})
-    return Command(goto=END, update={"transcript": ["supervisor:done"]})
+        update.update({"plan": rest, "specialty": nxt, "transcript": [f"supervisor->{nxt}"]})
+        return Command(goto=nxt, update=update)
+    update.update({"plan": [], "specialty": "", "transcript": ["supervisor:done"]})
+    return Command(goto=END, update=update)
 
 
 def build_supervisor(
+    get_customer: Callable[[str], dict] = look_up_customer,
     get_order_status: Callable[[str], dict] = _default_order_lookup,
     kb: Optional[KnowledgeBase] = None,
 ):
@@ -443,7 +459,7 @@ def build_supervisor(
     """
     workers = build_workers(get_order_status=get_order_status, kb=kb)
     b = StateGraph(TeamState)
-    b.add_node("look_up_customer", look_up_customer_node)
+    b.add_node("look_up_customer", partial(look_up_customer_node, get_customer=get_customer))
     b.add_node("supervisor", supervisor_node)
     for name in SPECIALTIES:
         b.add_node(name, workers[name])

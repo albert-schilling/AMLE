@@ -183,7 +183,7 @@ def test_orchestrator_shares_one_customer_lookup_with_the_worker():
 # --- supervisor variant ----------------------------------------------------
 
 def test_supervisor_consults_a_plan_of_specialists_in_turn():
-    sup = build_supervisor(get_order_status=_get_order, kb=StubKB(HITS))
+    sup = build_supervisor(get_customer=_get_customer, get_order_status=_get_order, kb=StubKB(HITS))
     state = initial_state("T-2001", "check policy then refund; order ORD-1042", "1001", 120.0)
     state["plan"] = ["research", "order", "refund"]
     out = sup.invoke(state)
@@ -192,6 +192,36 @@ def test_supervisor_consults_a_plan_of_specialists_in_turn():
     assert out["transcript"].count("supervisor->order") == 1
     assert out["transcript"].count("supervisor->refund") == 1
     assert out["transcript"][-1] == "supervisor:done"
+
+
+def test_supervisor_keeps_every_answer_in_plan_order():
+    sup = build_supervisor(get_customer=_get_customer, get_order_status=_get_order, kb=StubKB(HITS))
+    state = initial_state("T-2002", "how long do refunds take? then refund me", "1001", 120.0)
+    state["plan"] = ["research", "refund"]
+    out = sup.invoke(state)
+    assert [a["specialty"] for a in out["answers"]] == ["research", "refund"]
+    assert "five business days" in out["answers"][0]["answer"]  # the policy answer is not overwritten
+    assert "EUR 120.00" in out["answers"][1]["answer"]
+
+
+def test_supervisor_drops_steps_that_are_not_a_specialty():
+    sup = build_supervisor(get_customer=_get_customer, get_order_status=_get_order, kb=StubKB(HITS))
+    state = initial_state("T-2003", "refund me", "1002", 20.0)
+    state["plan"] = ["billing", "refund"]
+    out = sup.invoke(state)
+    assert [a["specialty"] for a in out["answers"]] == ["refund"]
+    assert "supervisor->billing" not in out["transcript"]
+
+
+def test_supervisor_uses_the_injected_customer_lookup():
+    def only_stub(cid):
+        return {"found": True, "customer_id": cid, "plan": "stub-plan", "past_refunds_90d": 0}
+
+    sup = build_supervisor(get_customer=only_stub, get_order_status=_get_order, kb=StubKB(HITS))
+    state = initial_state("T-2004", "refund me", "9999", 20.0)
+    state["plan"] = ["refund"]
+    out = sup.invoke(state)
+    assert out["customer"]["plan"] == "stub-plan"  # from the stub, not mock_customers.json
 
 
 def test_specialties_constant_matches_the_workers():
