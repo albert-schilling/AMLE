@@ -35,7 +35,7 @@ Done: `answers` on `TeamState`, written by the supervisor; unknown steps dropped
 | Models | Claude 5 family: `claude-haiku-5-5` (cheap), `claude-sonnet-5-5` (strong) (decided) | Current models |
 | Prices | Confirm on the Anthropic pricing page, date the table | Prices drift |
 | Where | In the baseline only, not ported to `ticket-classifier` (decided) | |
-| Python | Tests run with `uv run -p 3.13 pytest`: the default 3.15 has no onnxruntime wheel | |
+| Python | `.python-version` 3.14.10, as in `ticket-classifier`; plain `uv run pytest` works | The default 3.15 has no onnxruntime wheel |
 | Planner output | Forced `make_plan` tool, as asked. Note the Pydantic AI form (`output_type=list[Specialty]`) as the long-term way | Matches the exercise; our app already moved structured output to Pydantic AI |
 | One `Meter` per run | Passed into `build_planning_team`, threaded to `plan_ticket` | Totals must not reset per call |
 | Demos | `run_cost.py` (no key) built; `run_planner.py` needs a key: **costs money, ask first** | |
