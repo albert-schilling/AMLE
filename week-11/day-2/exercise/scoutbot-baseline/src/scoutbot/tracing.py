@@ -109,6 +109,8 @@ def _span_to_record(span) -> dict:
         "node": attrs.get(ATTR_NODE),
         "status": span.status.status_code.name,
         "duration_ms": round(duration_ms, 2),
+        # e.g. `scoutbot.model_call` from `metering.Meter.record`: tokens, cost and latency of a call
+        "events": [{"name": e.name, **dict(e.attributes or {})} for e in span.events],
     }
 
 

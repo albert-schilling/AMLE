@@ -42,12 +42,26 @@ Done: `answers` on `TeamState`, written by the supervisor; unknown steps dropped
 
 ## Part 1: Metering (`src/scoutbot/metering.py`)
 
-1. [ ] `PRICING`: input, output, cache write, cache read per million tokens for both
+1. [x] `PRICING`: input, output, cache write, cache read per million tokens for both
    models, with a dated comment.
-2. [ ] `cost_of(usage, model)`: cache counters `None` → 0; unknown model raises.
-3. [ ] `CallRecord`, `Meter.record()`, `total_cost`, `total_tokens`, `report()`.
-4. [ ] `measure()` context manager, `sw.ms`.
-5. [ ] `TIERS`, `pick_model(difficulty)`: only `hard` gets the strong model.
+2. [x] `cost_of(usage, model)`: cache counters `None` → 0; unknown model raises.
+3. [x] `CallRecord`, `Meter.record()`, `total_cost`, `total_tokens`, `report()`.
+4. [x] `measure()` context manager, `sw.ms`.
+5. [x] `TIERS`, `pick_model(difficulty)`: only `hard` gets the strong model.
+
+Done. Haiku 5.5 has a higher price for prompts over 100k tokens (all input,
+cache included); `cost_of` uses it. Cache writes are priced at the 5-minute rate.
+`claude-haiku-4-5` keeps a price: it is still `core.MODEL`.
+
+Added (asked): each call is kept beyond the run.
+
+- **File:** `Meter(path=..., run_id=...)` appends one JSON line per call
+  (default `scoutbot_metering.jsonl`, git-ignored); `read_metering()` reads it back.
+  No `path`, no file (tests).
+- **Trace:** each call is a `scoutbot.model_call` event on the open span (GenAI
+  token keys, plus cost and latency); no span, no-op. The JSONL span exporter now
+  writes span events, so they land in `scoutbot_spans.jsonl` too.
+- Tests for both in Part 3; `run_planner.py` writes both files.
 
 ## Part 2: Planner (`src/scoutbot/planner.py`)
 
