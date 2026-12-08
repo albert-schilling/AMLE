@@ -44,6 +44,34 @@ The planner alone is not.
   reads each result and picks the next step (e.g. skips the refund if the policy forbids it).
 - **No synthesis.** The customer would get several answers, not one reply.
 
+## How the planner answers: structured output
+
+The exercise forces a `make_plan` tool to get the plan as JSON. Claude Haiku 5.5 and
+Sonnet 5.5 reject a forced tool (400). We ask for JSON directly instead.
+
+```mermaid
+flowchart LR
+    subgraph before["Exercise: forced tool"]
+        A1[ticket] --> B1["tool_choice: make_plan"] --> C1["tool_use block<br/>.input = {steps}"]
+    end
+    subgraph now["Now: structured output"]
+        A2[ticket] --> B2["output_config.format<br/>json_schema"] --> C2["text block<br/>{steps} as JSON"]
+    end
+
+    style B1 fill:#fee2e2,stroke:#dc2626
+    style B2 fill:#dcfce7,stroke:#16a34a
+```
+
+| | Forced tool | Structured output |
+| --- | --- | --- |
+| Claude 5.5 models | 400 | works |
+| JSON matches the schema | yes | yes, guaranteed |
+| Meaning | "call this action" | "answer in this shape" |
+
+A tool is for an action the model may choose. A plan is just an answer in a fixed
+shape, so structured output fits better. Not a new pattern: still one model call
+(the planner step of plan-then-run).
+
 ## Patterns in the team
 
 | Pattern | Here | Difference to the pattern |

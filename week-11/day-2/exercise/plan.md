@@ -111,16 +111,22 @@ JSON), effort `low` (thinking tokens count toward `max_tokens` and are paid as o
 
 ## Expected outcome
 
-- [ ] `cost_of` reads `usage` and raises on an unpriced model
-- [ ] `Meter` accumulates cost and latency per call and reports a total
-- [ ] `pick_model` with cheap as default
-- [ ] `plan_ticket` returns valid ordered specialties, falls back to `["research"]`
-- [ ] Planner tiers by difficulty
-- [ ] `build_planning_team` = supervisor with the planner in front
-- [ ] `run_cost.py` without a key; `run_planner.py` with one
-- [ ] Offline tests for all of the above, end to end included
-- [ ] Day 1 and Week 10 suite still passes
-- [ ] Branch with an open PR
+- [x] `cost_of` reads `usage` and raises on an unpriced model (`UnpricedModelError`)
+- [x] `Meter` accumulates cost and latency per call and reports a total; also saved
+  to a JSONL file and the trace
+- [x] `pick_model` with cheap as default (Haiku 5.5; `hard` → Sonnet 5.5)
+- [x] `plan_ticket` returns valid ordered specialties, falls back to `["research"]`;
+  via structured output, not a forced tool (400 on Claude 5.5, see Part 3)
+- [x] Planner tiers by difficulty: a one-liner on Haiku, a multi-part ticket on Sonnet
+  (tested, and seen in the real run)
+- [x] `build_planning_team` = supervisor with the planner in front, workers unchanged
+- [x] `run_cost.py` without a key; `run_planner.py` with one (ran 2026-12-08)
+- [x] Offline tests for all of the above, end to end included
+- [x] Day 1 and Week 10 suite still passes: 288 passed, 2 skipped
+- [ ] Branch with an open PR: left to the user
+
+"Prove the mis-route is fixed" (if you finish early): done in the real run.
+"How long do refunds take?" → `research`, for USD 0.00006 and 1.9 s on Haiku 5.5.
 
 ## Detours: exercise parts that should not stay long term
 
