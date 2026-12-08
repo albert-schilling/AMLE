@@ -197,17 +197,17 @@ class Meter:
 
     def report(self) -> str:
         """One line per call and a total line."""
-        header = f"{'label':<10} {'model':<18} {'in':>7} {'out':>6} {'cache':>7} {'ms':>8} {'USD':>10}"
+        header = f"{'label':<12} {'model':<18} {'in':>7} {'out':>6} {'cache':>7} {'ms':>8} {'USD':>10}"
         lines = [header, "-" * len(header)]
         for c in self.calls:
             cache = c.cache_write_tokens + c.cache_read_tokens
             lines.append(
-                f"{c.label:<10} {c.model:<18} {c.input_tokens:>7} {c.output_tokens:>6} {cache:>7} "
+                f"{c.label:<12} {c.model:<18} {c.input_tokens:>7} {c.output_tokens:>6} {cache:>7} "
                 f"{c.latency_ms:>8.0f} {c.cost:>10.6f}"
             )
         lines.append("-" * len(header))
         lines.append(
-            f"{'total':<10} {f'{len(self.calls)} calls':<18} {'':>7} {'':>6} {'':>7} "
+            f"{'total':<12} {f'{len(self.calls)} calls':<18} {'':>7} {'':>6} {'':>7} "
             f"{self.total_latency_ms:>8.0f} {self.total_cost:>10.6f}  ({self.total_tokens} tokens)"
         )
         return "\n".join(lines)

@@ -89,17 +89,20 @@ Done. Notes:
 
 ## Part 3: Demos and tests
 
-11. [ ] `run_cost.py`: recorded `Usage` numbers, per-call report, Haiku vs Sonnet,
+11. [x] `run_cost.py`: recorded `Usage` numbers, per-call report, Haiku vs Sonnet,
     projection for N tickets per day.
 12. [ ] `run_planner.py`: one-, two- and three-step tickets with one `Meter`.
     **Costs money: ask first.**
-13. [ ] `tests/test_metering.py`: `cost_of` (base, cache reads, raise), `pick_model`
+13. [x] `tests/test_metering.py`: `cost_of` (base, cache reads, raise), `pick_model`
     both ways, `Meter` totals, `measure()` over a short sleep.
-14. [ ] `tests/test_planner.py`: `_parse_plan`; `plan_ticket` with patched `_client`
+14. [x] `tests/test_planner.py`: `_parse_plan`; `plan_ticket` with patched `_client`
     (plan, meter record, cheap vs strong model); `planner_node` with a stub; the whole
     team end to end with a stub plan `["research", "refund"]`, both workers ran and
     both answers kept.
 15. [ ] Full suite green; branch and PR. **Ask first.**
+
+Status: 284 passed, 2 skipped. `run_planner.py` written, not run yet (costs money).
+Its three tickets: `easy` (Haiku), `hard`, `hard` (Sonnet).
 
 ## Expected outcome
 
