@@ -65,18 +65,27 @@ Added (asked): each call is kept beyond the run.
 
 ## Part 2: Planner (`src/scoutbot/planner.py`)
 
-6. [ ] `MAKE_PLAN_TOOL` (`steps`: ordered array, enum of `SPECIALTIES`) and the system
+6. [x] `MAKE_PLAN_TOOL` (`steps`: ordered array, enum of `SPECIALTIES`) and the system
    prompt (three specialists, most tickets need one, policy questions are `research`).
-7. [ ] `_parse_plan` (keep order, drop unknowns, empty → `["research"]`) and
+7. [x] `_parse_plan` (keep order, drop unknowns, empty → `["research"]`) and
    `plan_ticket(ticket_text, *, model=None, meter=None)` through `_client()` with
    `tool_choice` forced, timed with `measure()`, recorded as `"plan"`.
-8. [ ] `assess_difficulty`: no model call; `hard` for several intents, sequence words
+8. [x] `assess_difficulty`: no model call; `hard` for several intents, sequence words
    ("then", "and also"), or long text.
-9. [ ] `planner_node(state, make_plan=plan_ticket)`: writes `plan` and one transcript
+9. [x] `planner_node(state, make_plan=plan_ticket)`: writes `plan` and one transcript
    step (`planner->research,refund`).
-10. [ ] `build_planning_team(get_customer, make_plan, get_order_status, kb, meter)`:
+10. [x] `build_planning_team(get_customer, make_plan, get_order_status, kb, meter)`:
     `START -> look_up_customer -> planner -> supervisor <-> workers -> END`, reusing
     `build_workers`, `supervisor_node`, `look_up_customer_node`.
+
+Done. Notes:
+
+- `_parse_plan` also drops repeats and keeps at most three steps.
+- `assess_difficulty` counts a refund intent only when the ticket asks for one
+  ("refund me", "a refund"), so "how long do refunds take?" stays `easy`.
+- `build_planning_team` takes an optional `tracer` (as `graph.py` does): the three
+  team nodes get spans, and the planner's `scoutbot.model_call` event lands on
+  `node.planner`.
 
 ## Part 3: Demos and tests
 
