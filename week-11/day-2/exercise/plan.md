@@ -36,7 +36,7 @@ Done: `answers` on `TeamState`, written by the supervisor; unknown steps dropped
 | Prices | Confirm on the Anthropic pricing page, date the table | Prices drift |
 | Where | In the baseline only, not ported to `ticket-classifier` (decided) | |
 | Python | `.python-version` 3.14.10, as in `ticket-classifier`; plain `uv run pytest` works | The default 3.15 has no onnxruntime wheel |
-| Planner output | Forced `make_plan` tool, as asked. Note the Pydantic AI form (`output_type=list[Specialty]`) as the long-term way | Matches the exercise; our app already moved structured output to Pydantic AI |
+| Planner output | Structured output (`output_config.format`), not a forced `make_plan` tool | Forced tool use is a 400 on Claude 5.5 models |
 | One `Meter` per run | Passed into `build_planning_team`, threaded to `plan_ticket` | Totals must not reset per call |
 | Demos | `run_cost.py` (no key) built; `run_planner.py` needs a key: **costs money, ask first** | |
 
@@ -91,7 +91,7 @@ Done. Notes:
 
 11. [x] `run_cost.py`: recorded `Usage` numbers, per-call report, Haiku vs Sonnet,
     projection for N tickets per day.
-12. [ ] `run_planner.py`: one-, two- and three-step tickets with one `Meter`.
+12. [x] `run_planner.py`: one-, two- and three-step tickets with one `Meter`.
     **Costs money: ask first.**
 13. [x] `tests/test_metering.py`: `cost_of` (base, cache reads, raise), `pick_model`
     both ways, `Meter` totals, `measure()` over a short sleep.
@@ -101,8 +101,13 @@ Done. Notes:
     both answers kept.
 15. [ ] Full suite green; branch and PR. **Ask first.**
 
-Status: 284 passed, 2 skipped. `run_planner.py` written, not run yet (costs money).
-Its three tickets: `easy` (Haiku), `hard`, `hard` (Sonnet).
+Status: 288 passed, 2 skipped. `run_planner.py` ran (2026-12-08): plans `research`;
+`research, refund`; `order, research, refund`. Three calls, USD 0.0027, about 1.5 s each.
+
+**Change from the exercise:** Claude Haiku 5.5 and Sonnet 5.5 reject a forced
+`tool_choice` (400). The forced tool only existed to get JSON back, so the planner uses
+structured output instead: `output_config.format` with the same schema (guaranteed
+JSON), effort `low` (thinking tokens count toward `max_tokens` and are paid as output).
 
 ## Expected outcome
 

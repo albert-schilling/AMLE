@@ -1,4 +1,5 @@
 """Week 11 Day 2: the planner, offline. The SDK boundary `scoutbot.planner._client` is patched."""
+import json
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -8,6 +9,7 @@ from anthropic.types import Usage
 from scoutbot.metering import TIERS, Meter
 from scoutbot.orchestrator import initial_state
 from scoutbot.planner import (
+    PLAN_SCHEMA,
     _parse_plan,
     assess_difficulty,
     build_planning_team,
@@ -17,8 +19,10 @@ from scoutbot.planner import (
 from scoutbot.tracing import build_tracer, read_spans, run_span
 
 
-def _response(steps=None, *, tool=True):
-    blocks = [SimpleNamespace(type="tool_use", name="make_plan", input={"steps": steps})] if tool else []
+def _response(steps=None, *, text=None):
+    """A reply as structured output returns it: a thinking block, then one text block with the JSON."""
+    body = text if text is not None else json.dumps({"steps": steps})
+    blocks = [SimpleNamespace(type="thinking", thinking=""), SimpleNamespace(type="text", text=body)]
     return SimpleNamespace(content=blocks, usage=Usage(input_tokens=500, output_tokens=40))
 
 
@@ -50,8 +54,13 @@ def test_parse_plan_falls_back_to_research(steps):
     assert _parse_plan(_response(steps)) == ["research"]
 
 
-def test_parse_plan_without_a_tool_call_falls_back_to_research():
-    assert _parse_plan(_response(tool=False)) == ["research"]
+@pytest.mark.parametrize("text", ["", "not json", "[1, 2]", '{"plan": ["order"]}'])
+def test_parse_plan_without_valid_json_falls_back_to_research(text):
+    assert _parse_plan(_response(text=text)) == ["research"]
+
+
+def test_parse_plan_without_any_text_falls_back_to_research():
+    assert _parse_plan(SimpleNamespace(content=[])) == ["research"]
 
 
 # --- assess_difficulty -----------------------------------------------------
@@ -78,12 +87,13 @@ def test_multi_step_or_long_tickets_are_hard(text):
 # --- plan_ticket (patched _client) -----------------------------------------
 
 @patch("scoutbot.planner._client")
-def test_plan_ticket_returns_the_plan_with_one_forced_call(client):
+def test_plan_ticket_returns_the_plan_from_one_structured_call(client):
     client.return_value.messages.create.return_value = _response(["research", "refund"])
     assert plan_ticket("Check the policy, then refund me.") == ["research", "refund"]
     client.return_value.messages.create.assert_called_once()
     kwargs = client.return_value.messages.create.call_args.kwargs
-    assert kwargs["tool_choice"] == {"type": "tool", "name": "make_plan"}
+    assert kwargs["output_config"]["format"] == {"type": "json_schema", "schema": PLAN_SCHEMA}
+    assert "tool_choice" not in kwargs  # forced tool use is a 400 on Claude 5.5 models
 
 
 @patch("scoutbot.planner._client")

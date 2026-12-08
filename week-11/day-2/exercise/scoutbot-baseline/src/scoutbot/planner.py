@@ -6,13 +6,17 @@ model for an *ordered list* of specialists and writes it to `plan`, which `super
 
     START -> look_up_customer -> planner -> supervisor <-> workers -> END
 
-- `plan_ticket` is one `messages.create` call with a forced `make_plan` tool, through `_client()` (the
-  seam tests patch, as in `core`), timed with `measure()` and recorded on a `Meter` if given.
+- `plan_ticket` is one `messages.create` call through `_client()` (the seam tests patch, as in `core`),
+  timed with `measure()` and recorded on a `Meter` if given. The exercise forces a `make_plan` tool, but
+  Claude Haiku 5.5 and Sonnet 5.5 reject a forced `tool_choice` (400). The call only exists to get JSON
+  back, so it uses structured output instead: `output_config.format` with the same schema, which the
+  API guarantees.
 - With no `model`, the model is picked by `assess_difficulty`: a cheap rule, never a model call.
 - `planner_node` takes an injectable `make_plan`, so a test drives the team with a one-line stub.
 """
 from __future__ import annotations
 
+import json
 from functools import partial
 from typing import TYPE_CHECKING, Any, Callable, Optional
 
@@ -38,27 +42,25 @@ if TYPE_CHECKING:
 
 FALLBACK_PLAN = ["research"]
 MAX_STEPS = len(SPECIALTIES)
+PLAN_MAX_TOKENS = 2048  # room for thinking before the short JSON answer
 
-MAKE_PLAN_TOOL = {
-    "name": "make_plan",
-    "description": "Record the ordered list of specialists to consult for one support ticket.",
-    "input_schema": {
-        "type": "object",
-        "properties": {
-            "steps": {
-                "type": "array",
-                "description": "Specialists in the order they should work. Usually exactly one.",
-                "items": {"type": "string", "enum": list(SPECIALTIES)},
-                "minItems": 1,
-                "maxItems": MAX_STEPS,
-            }
-        },
-        "required": ["steps"],
+# The plan's JSON schema. Structured output needs `additionalProperties: false`; the step count is
+# limited by `_parse_plan`, not the schema.
+PLAN_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "steps": {
+            "type": "array",
+            "description": "Specialists in the order they should work. Usually exactly one.",
+            "items": {"type": "string", "enum": list(SPECIALTIES)},
+        }
     },
+    "required": ["steps"],
+    "additionalProperties": False,
 }
 
 PLANNER_SYSTEM = """\
-You plan which specialists handle a customer support ticket. Call make_plan exactly once.
+You plan which specialists handle a customer support ticket. Answer with the plan as {"steps": [...]}.
 
 The specialists:
 - research: answers questions from the policy documents (refund rules and how long refunds take,
@@ -108,36 +110,38 @@ def assess_difficulty(ticket_text: str) -> Difficulty:
 
 
 def _parse_plan(response: Any) -> list[str]:
-    """The `make_plan` steps as valid specialties, in order, without repeats.
+    """The plan's steps as valid specialties, in order, without repeats.
 
-    Unknown names are dropped. No tool call, or nothing left, gives `["research"]`: the specialist that
-    only reads, never one that moves money.
+    Reads the JSON of the first text block. Unknown names are dropped. No text, no valid JSON (e.g. a
+    refusal or `max_tokens`), or nothing left gives `["research"]`: the specialist that only reads, never
+    one that moves money.
     """
-    steps: list[str] = []
-    for block in getattr(response, "content", None) or []:
-        if getattr(block, "type", None) == "tool_use" and getattr(block, "name", None) == "make_plan":
-            raw = (getattr(block, "input", None) or {}).get("steps") or []
-            if isinstance(raw, list):
-                steps = [s for s in raw if isinstance(s, str) and s in SPECIALTIES]
-            break
+    text = next((b.text for b in getattr(response, "content", None) or [] if getattr(b, "type", None) == "text"), "")
+    try:
+        data = json.loads(text)
+    except (TypeError, ValueError):
+        data = {}
+    raw = data.get("steps") if isinstance(data, dict) else None
+    steps = [s for s in raw if isinstance(s, str) and s in SPECIALTIES] if isinstance(raw, list) else []
     unique = list(dict.fromkeys(steps))[:MAX_STEPS]
     return unique or list(FALLBACK_PLAN)
 
 
 def plan_ticket(ticket_text: str, *, model: Optional[str] = None, meter: Optional[Meter] = None) -> list[str]:
-    """Ask the model for the ordered specialists for one ticket. One call, the tool is forced.
+    """Ask the model for the ordered specialists for one ticket. One call, JSON guaranteed by the schema.
 
     `model=None` picks the model by `assess_difficulty`. A passed `meter` records the call as `"plan"`.
+    Effort is `low`: picking from three names needs little thinking, and thinking tokens are paid as
+    output and count toward `max_tokens`.
     """
     model = model or pick_model(assess_difficulty(ticket_text))
     with measure() as sw:
         response = _client().messages.create(
             model=model,
-            max_tokens=256,
+            max_tokens=PLAN_MAX_TOKENS,
             system=PLANNER_SYSTEM,
             messages=[{"role": "user", "content": ticket_text}],
-            tools=[MAKE_PLAN_TOOL],
-            tool_choice={"type": "tool", "name": "make_plan"},
+            output_config={"effort": "low", "format": {"type": "json_schema", "schema": PLAN_SCHEMA}},
         )
     if meter is not None:
         meter.record("plan", model, response.usage, sw.ms)
